@@ -1,5 +1,5 @@
 #include "scanner.h"			// using scanner that programmed in the FLT class 
-#include "MiniC.tbl"			// mini C table for appendix A
+#include "miniC.tbl"			// mini C table for appendix A
 
 #define PS_SIZE	200				// size of parsing stack
 
@@ -150,7 +150,7 @@ Node *buildTree(int nodeNumber, int rhsLength) {
 		ptr = (Node *)malloc(sizeof(Node));
 		if (!ptr) { printf("malloc error in buildTree()\n"); exit(1); }
 		ptr->token.number = nodeNumber;		
-		ptr->token.value.id[0] = NULL;
+		ptr->token.value.id[0] = 0;
 		ptr->noderep = nonterm;
 		ptr->son = first;
 		ptr->brother = NULL;

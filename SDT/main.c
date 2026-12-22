@@ -9,7 +9,7 @@ void SDTS(FILE* sourceFile) {
 	return;
 }
 
-void main(void)
+int main(void)
 {
   FILE* sourceFile;
 //	sourceFile = fopen("perfect.mc", "r");
