@@ -1,0 +1,215 @@
+# The grammar of Mini-C.
+#
+# tools/gentable.py turns this file into the tables in src/grammar.c. Run
+# "make grammar" after changing it.
+#
+#   %token NAME "spelling"     declares a terminal. Without a spelling, the
+#                              terminal is written by its name in the rules.
+#   %expect N                  states the number of shift/reduce conflicts, all
+#                              of which are resolved by shifting.
+#   left -> right              is a rule. The right side may be empty.
+#   left -> right  => NODE     also makes the symbols on the right the children
+#                              of a new syntax tree node. Without a node, the
+#                              nodes on the right are passed on to the left.
+#
+# The first rule defines the start symbol. The order of tokens and rules is that
+# of the parsing table this project started with; tests/test_grammar.py checks
+# that both describe the same automaton.
+
+# The conflict is the dangling else. Shifting attaches it to the nearest if.
+%expect 1
+
+%token NOT        "!"
+%token NE         "!="
+%token MOD        "%"
+%token MOD_ASSIGN "%="
+%token IDENT
+%token NUMBER
+%token AND        "&&"
+%token LPAREN     "("
+%token RPAREN     ")"
+%token MUL        "*"
+%token MUL_ASSIGN "*="
+%token PLUS       "+"
+%token INC        "++"
+%token ADD_ASSIGN "+="
+%token COMMA      ","
+%token MINUS      "-"
+%token DEC        "--"
+%token SUB_ASSIGN "-="
+%token DIV        "/"
+%token DIV_ASSIGN "/="
+%token SEMICOLON  ";"
+%token LT         "<"
+%token LE         "<="
+%token ASSIGN     "="
+%token EQ         "=="
+%token GT         ">"
+%token GE         ">="
+%token LBRACKET   "["
+%token RBRACKET   "]"
+%token END
+%token CONST      "const"
+%token ELSE       "else"
+%token IF         "if"
+%token INT        "int"
+%token RETURN     "return"
+%token VOID       "void"
+%token WHILE      "while"
+%token LBRACE     "{"
+%token OR         "||"
+%token RBRACE     "}"
+
+# Programs.
+
+mini_c -> translation_unit                                      => PROGRAM
+
+translation_unit -> external_dcl
+translation_unit -> translation_unit external_dcl
+
+external_dcl -> function_def
+external_dcl -> declaration
+
+function_def -> function_header compound_st                     => FUNC_DEF
+
+function_header -> dcl_spec function_name formal_param          => FUNC_HEAD
+
+# Types.
+
+dcl_spec -> dcl_specifiers                                      => DCL_SPEC
+
+dcl_specifiers -> dcl_specifier
+dcl_specifiers -> dcl_specifiers dcl_specifier
+
+dcl_specifier -> type_qualifier
+dcl_specifier -> type_specifier
+
+type_qualifier -> "const"                                       => CONST_NODE
+
+type_specifier -> "int"                                         => INT_NODE
+type_specifier -> "void"                                        => VOID_NODE
+
+# Functions.
+
+function_name -> IDENT
+
+formal_param -> "(" opt_formal_param ")"                        => FORMAL_PARA
+
+opt_formal_param -> formal_param_list
+opt_formal_param ->
+
+formal_param_list -> param_dcl
+formal_param_list -> formal_param_list "," param_dcl
+
+param_dcl -> dcl_spec declarator                                => PARAM_DCL
+
+# Blocks and declarations.
+
+compound_st -> "{" opt_dcl_list opt_stat_list "}"               => COMPOUND_ST
+
+opt_dcl_list -> declaration_list                                => DCL_LIST
+opt_dcl_list ->                                                 => DCL_LIST
+
+declaration_list -> declaration
+declaration_list -> declaration_list declaration
+
+declaration -> dcl_spec init_dcl_list ";"                       => DCL
+
+init_dcl_list -> init_declarator
+init_dcl_list -> init_dcl_list "," init_declarator
+
+init_declarator -> declarator                                   => DCL_ITEM
+init_declarator -> declarator "=" NUMBER                        => DCL_ITEM
+
+declarator -> IDENT                                             => SIMPLE_VAR
+declarator -> IDENT "[" opt_number "]"                          => ARRAY_VAR
+
+opt_number -> NUMBER
+opt_number ->
+
+# Statements.
+
+opt_stat_list -> statement_list                                 => STAT_LIST
+opt_stat_list ->
+
+statement_list -> statement
+statement_list -> statement_list statement
+
+statement -> compound_st
+statement -> expression_st
+statement -> if_st
+statement -> while_st
+statement -> return_st
+
+expression_st -> opt_expression ";"                             => EXP_ST
+
+opt_expression -> expression
+opt_expression ->
+
+if_st -> "if" "(" expression ")" statement                      => IF_ST
+if_st -> "if" "(" expression ")" statement "else" statement     => IF_ELSE_ST
+
+while_st -> "while" "(" expression ")" statement                => WHILE_ST
+
+return_st -> "return" opt_expression ";"                        => RETURN_ST
+
+# Expressions, from the loosest to the tightest binding.
+
+expression -> assignment_exp
+
+assignment_exp -> logical_or_exp
+assignment_exp -> unary_exp "=" assignment_exp                  => ASSIGN_OP
+assignment_exp -> unary_exp "+=" assignment_exp                 => ADD_ASSIGN
+assignment_exp -> unary_exp "-=" assignment_exp                 => SUB_ASSIGN
+assignment_exp -> unary_exp "*=" assignment_exp                 => MUL_ASSIGN
+assignment_exp -> unary_exp "/=" assignment_exp                 => DIV_ASSIGN
+assignment_exp -> unary_exp "%=" assignment_exp                 => MOD_ASSIGN
+
+logical_or_exp -> logical_and_exp
+logical_or_exp -> logical_or_exp "||" logical_and_exp           => LOGICAL_OR
+
+logical_and_exp -> equality_exp
+logical_and_exp -> logical_and_exp "&&" equality_exp            => LOGICAL_AND
+
+equality_exp -> relational_exp
+equality_exp -> equality_exp "==" relational_exp                => EQ
+equality_exp -> equality_exp "!=" relational_exp                => NE
+
+relational_exp -> additive_exp
+relational_exp -> relational_exp ">" additive_exp               => GT
+relational_exp -> relational_exp "<" additive_exp               => LT
+relational_exp -> relational_exp ">=" additive_exp              => GE
+relational_exp -> relational_exp "<=" additive_exp              => LE
+
+additive_exp -> multiplicative_exp
+additive_exp -> additive_exp "+" multiplicative_exp             => ADD
+additive_exp -> additive_exp "-" multiplicative_exp             => SUB
+
+multiplicative_exp -> unary_exp
+multiplicative_exp -> multiplicative_exp "*" unary_exp          => MUL
+multiplicative_exp -> multiplicative_exp "/" unary_exp          => DIV
+multiplicative_exp -> multiplicative_exp "%" unary_exp          => MOD
+
+unary_exp -> postfix_exp
+unary_exp -> "-" unary_exp                                      => UNARY_MINUS
+unary_exp -> "!" unary_exp                                      => LOGICAL_NOT
+unary_exp -> "++" unary_exp                                     => PRE_INC
+unary_exp -> "--" unary_exp                                     => PRE_DEC
+
+postfix_exp -> primary_exp
+postfix_exp -> postfix_exp "[" expression "]"                   => INDEX
+postfix_exp -> postfix_exp "(" opt_actual_param ")"             => CALL
+postfix_exp -> postfix_exp "++"                                 => POST_INC
+postfix_exp -> postfix_exp "--"                                 => POST_DEC
+
+opt_actual_param -> actual_param
+opt_actual_param ->
+
+actual_param -> actual_param_list                               => ACTUAL_PARAM
+
+actual_param_list -> assignment_exp
+actual_param_list -> actual_param_list "," assignment_exp
+
+primary_exp -> IDENT
+primary_exp -> NUMBER
+primary_exp -> "(" expression ")"
