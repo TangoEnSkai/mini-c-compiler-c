@@ -227,6 +227,11 @@ class Run(TestCase):
         }.items():
             with self.subTest(source):
                 self.assert_runtime_error(source, f"{position}: runtime error: stack overflow")
+        # Temporary values can also fill the memory, before there are too many calls.
+        source = "int f() { return " + "1+(" * 20 + "f()" + ")" * 20 + "; } void main() { f(); }"
+        status, out, err = self.run_program(source)
+        self.assertEqual((status, out), (3, ""))
+        self.assertRegex(err, r"^t\.mc:1:\d+: runtime error: stack overflow\n$")
 
 
 class Listing(TestCase):
