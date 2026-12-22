@@ -9,11 +9,12 @@
 #include "diag.h"
 #include "parser.h"
 #include "scanner.h"
+#include "sema.h"
 #include "util.h"
 
 enum { EXIT_OK = 0, EXIT_COMPILE_ERROR = 1, EXIT_USAGE = 2 };
 
-typedef enum { EMIT_TOKENS, EMIT_RULES, EMIT_AST } Emit;
+typedef enum { EMIT_NOTHING, EMIT_TOKENS, EMIT_RULES, EMIT_AST } Emit;
 
 typedef struct {
     Emit emit;
@@ -24,15 +25,15 @@ static const char usage[] = "usage: minic [--emit=tokens|rules|ast] [-o FILE] FI
                             "\n"
                             "  --emit=tokens  print the tokens\n"
                             "  --emit=rules   print the grammar rules in the order of their reduction\n"
-                            "  --emit=ast     print the syntax tree (default)\n"
+                            "  --emit=ast     print the syntax tree\n"
                             "  -o FILE        write to FILE instead of standard output\n"
                             "\n"
-                            "FILE can be - for standard input.\n";
+                            "Without --emit, the program is only checked. FILE can be - for standard input.\n";
 
 /* Returns false if the command line is invalid. */
 static bool parse_options(int argc, char **argv, Options *options)
 {
-    *options = (Options){.emit = EMIT_AST};
+    *options = (Options){.emit = EMIT_NOTHING};
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "--emit=tokens") == 0) {
@@ -101,8 +102,11 @@ static int compile(const Options *options, const char *text, size_t length, FILE
         print_tokens(out, &scanner);
     } else {
         Node *program = parse(&scanner, options->emit == EMIT_RULES ? out : NULL);
+        ProgramInfo info;
         if (program && options->emit == EMIT_AST)
             print_tree(out, program);
+        else if (program && options->emit == EMIT_NOTHING)
+            check_program(program, &diag, &arena, &info);
     }
     arena_free(&arena);
     return diag.errors ? EXIT_COMPILE_ERROR : EXIT_OK;
