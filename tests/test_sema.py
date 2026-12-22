@@ -5,7 +5,7 @@ from minic import SAMPLES, TestCase, minic
 
 class Sema(TestCase):
     def assert_valid(self, source):
-        status, _, err = minic("-", stdin=source)
+        status, _, err = minic("--emit=ucode", "-", stdin=source)
         self.assertEqual((status, err), (0, ""), f"source: {source!r}")
 
     def check_cases(self, cases):
@@ -28,7 +28,7 @@ class Sema(TestCase):
     def test_samples(self):
         for sample in SAMPLES:
             with self.subTest(sample.name):
-                self.assertEqual(minic(sample)[::2], (0, ""))
+                self.assertEqual(minic("--emit=ucode", sample)[::2], (0, ""))
 
     def test_valid_statements(self):
         self.check_statements((source, []) for source in [
@@ -49,6 +49,7 @@ class Sema(TestCase):
             ("x = 1;", ["3:1: 'x' is not declared"]),
             ("x = x + y;", ["3:1: 'x' is not declared", "3:9: 'y' is not declared"]),  # x is reported once
             ("{ int x; } x;", ["3:12: 'x' is not declared"]),
+            ("x; x(1);", ["3:1: 'x' is not declared"]),
             ("h(1, x);", ["3:1: function 'h' is not declared", "3:6: 'x' is not declared"]),
             ("i = f;", ["3:5: 'f' is a function; call it as f(...)"]),
             ("f = 1;", ["3:1: 'f' is a function; call it as f(...)"]),
