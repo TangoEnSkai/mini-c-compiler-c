@@ -24,5 +24,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: make CC=${{ matrix.cc }}
-      - run: make test CC=${{ matrix.cc }}
+      - run: make CC=${{ matrix.cc }} WERROR=1
+      - run: make test CC=${{ matrix.cc }} WERROR=1
+
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make test CC=clang WERROR=1 SANITIZE=address,undefined

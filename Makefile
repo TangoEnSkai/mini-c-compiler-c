@@ -1,28 +1,41 @@
-CC     ?= cc
-CFLAGS ?= -O1 -g -Wall
+# make                build ./minic
+# make test           run all tests
+# make grammar        regenerate the parsing tables (needs Python)
+#
+# To use a sanitizer:  make test BUILD=build/ubsan BIN=build/ubsan/minic SANITIZE=undefined
 
-# These two programs read armstrong.mc from the current directory.
-STAGES = build/sdt build/lr
+CFLAGS ?= -O2 -g
+BUILD  ?= build
+BIN    ?= minic
 
-all: $(STAGES)
+override CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes
+ifdef WERROR
+override CFLAGS += -Werror
+endif
+ifdef SANITIZE
+override CFLAGS += -fsanitize=$(SANITIZE) -fno-sanitize-recover=all -fno-omit-frame-pointer
+endif
 
-build/sdt: $(wildcard SDT/*.h SDT/*.c SDT/*.tbl)
-build/lr: $(wildcard LR-Parser/*.h LR-Parser/*.c LR-Parser/*.tbl)
-build/sdt: SRC = SDT/main.c
-build/lr: SRC = LR-Parser/main.c
+OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/*.c))
 
-$(STAGES):
-	@mkdir -p build
-	$(CC) -std=gnu99 $(CFLAGS) -o $@ $(SRC)
+$(BIN): $(OBJECTS)
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJECTS)
+
+$(BUILD)/%.o: src/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+test: $(BIN)
+	MINIC=$(abspath $(BIN)) python3 -m unittest discover -s tests
 
 # The generated files are checked in, so building does not need Python.
 grammar:
 	python3 tools/gentable.py grammar/minic.gr src/grammar.h src/grammar.c
 
-test: all
-	python3 -m unittest discover -s tests
-
 clean:
-	rm -rf build
+	rm -rf build minic
 
-.PHONY: all grammar test clean
+-include $(OBJECTS:.o=.d)
+
+.PHONY: test grammar clean
+.DELETE_ON_ERROR:

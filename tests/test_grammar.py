@@ -37,7 +37,7 @@ class MiniC(unittest.TestCase):
     def setUpClass(cls):
         cls.grammar = gentable.Grammar((ROOT / "grammar" / "minic.gr").read_text())
         cls.automaton = gentable.Automaton(cls.grammar)
-        cls.original = OriginalTable(ROOT / "SDT" / "miniC.tbl")
+        cls.original = OriginalTable(ROOT / "tests" / "original" / "miniC.tbl")
 
     def test_generated_files_are_current(self):
         header, source = gentable.generate(self.grammar)
