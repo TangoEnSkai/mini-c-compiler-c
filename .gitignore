@@ -1,3 +1,4 @@
 /build/
 /minic
+/fuzz-failure.mc
 __pycache__/
