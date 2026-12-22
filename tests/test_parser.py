@@ -132,7 +132,7 @@ class SyntaxErrors(TestCase):
         }
         for source, error in cases.items():
             with self.subTest(source):
-                self.assert_errors(source, error)
+                self.assert_errors(source, error, args=["--emit=ast"])
 
     def test_one_error_per_mistake(self):
         self.assert_errors(
@@ -164,7 +164,7 @@ class SyntaxErrors(TestCase):
     def test_deep_nesting(self):
         # The original parser wrote past the end of its stacks at about 85 parentheses.
         def nest(before, middle, after, count):
-            status, _, err = minic("-", stdin="void f(){" + before * count + middle + after * count + ";}")
+            status, _, err = minic("--emit=ast", "-", stdin="void f(){" + before * count + middle + after * count + ";}")
             return status, err
 
         shapes = [("-", "1", ""), ("1+", "1", ""), ("a=", "1", ""), ("a[", "1", "]"), ("f(", "1", ")"),

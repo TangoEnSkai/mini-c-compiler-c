@@ -1,0 +1,156 @@
+import unittest
+
+from minic import SAMPLES, TestCase, minic
+
+
+class Sema(TestCase):
+    def assert_valid(self, source):
+        status, _, err = minic("-", stdin=source)
+        self.assertEqual((status, err), (0, ""), f"source: {source!r}")
+
+    def check_cases(self, cases):
+        """Each case is a program without main, and its errors."""
+        for source, errors in cases:
+            with self.subTest(source):
+                self.assert_errors(source + "\nvoid main() {}", *errors)
+
+    def check_statements(self, cases):
+        """Each case is a statement in line 3, after some declarations, and its errors."""
+        before = ("int g; const int c = 1; int ga[3]; int f(int x) { return x; } void v() {} void va(int p[]) {}\n"
+                  "void main() { int i; int a[2];\n")  # fmt: skip
+        for source, errors in cases:
+            with self.subTest(source):
+                if errors:
+                    self.assert_errors(before + source + "}", *errors)
+                else:
+                    self.assert_valid(before + source + "}")
+
+    def test_samples(self):
+        for sample in SAMPLES:
+            with self.subTest(sample.name):
+                self.assertEqual(minic(sample)[::2], (0, ""))
+
+    def test_valid_statements(self):
+        self.check_statements((source, []) for source in [
+            "i = g + c + a[i] + ga[0] + f(i) + -i + !i;",
+            "i = a[0] = g = 1;",
+            "a[i++] += --ga[f(2)];",
+            "(i) = 1; (a[0])++; (a)[0] = 1;",
+            "va(a); va(ga); va((a));",
+            "v(); f(1); i; 1; a;",
+            "write(f(read()));",
+            "if (i && !g || a[0] == 1) return; else while (i) { i--; }",
+            "return;",
+            "{ int i; int a; int f; i = a = f = 1; }",
+        ])  # fmt: skip
+
+    def test_names(self):
+        self.check_statements([
+            ("x = 1;", ["3:1: 'x' is not declared"]),
+            ("x = x + y;", ["3:1: 'x' is not declared", "3:9: 'y' is not declared"]),  # x is reported once
+            ("{ int x; } x;", ["3:12: 'x' is not declared"]),
+            ("h(1, x);", ["3:1: function 'h' is not declared", "3:6: 'x' is not declared"]),
+            ("i = f;", ["3:5: 'f' is a function; call it as f(...)"]),
+            ("f = 1;", ["3:1: 'f' is a function; call it as f(...)"]),
+            ("i = write;", ["3:5: 'write' is a function; call it as write(...)"]),
+            ("i(1);", ["3:1: 'i' is not a function"]),
+            ("c();", ["3:1: 'c' is not a function"]),
+            ("f(1)(2);", ["3:2: only functions can be called"]),
+            ("{ int f; f(1); }", ["3:10: 'f' is not a function"]),
+        ])  # fmt: skip
+
+    def test_types(self):
+        self.check_statements([
+            ("i = a;", ["3:5: expected an integer, not an array"]),
+            ("i = a + v();", ["3:5: expected an integer, not an array", "3:10: expected an integer, not a function without a result"]),
+            ("if (a) ;", ["3:5: expected an integer, not an array"]),
+            ("while (v()) ;", ["3:9: expected an integer, not a function without a result"]),
+            ("a[a] = 1;", ["3:3: expected an integer, not an array"]),
+            ("i[0] = 1;", ["3:1: expected an array, not an integer"]),
+            ("a[0][1] = 1;", ["3:2: expected an array, not an integer"]),
+            ("v()[0];", ["3:2: expected an array, not a function without a result"]),
+        ])  # fmt: skip
+
+    def test_assignment(self):
+        cases = []
+        for column, before, after in [(1, "", " = 1;"), (1, "", " *= 1;"), (1, "", "++;"), (1, "", "--;"), (3, "++", ";"), (3, "--", ";")]:
+            at = f"3:{column}: "
+            cases += [
+                (f"{before}c{after}", [at + "cannot assign to the constant 'c'"]),
+                (f"{before}a{after}", [at + "cannot assign to the array 'a'; assign to its elements"]),
+                (f"{before}1{after}", [at + "cannot assign to this expression"]),
+                (f"{before}f(1){after}", [f"3:{column + 1}: cannot assign to this expression"]),
+                (f"{before}x{after}", [at + "'x' is not declared"]),
+            ]
+        self.check_statements(cases + [("(i + 1) = 2;", ["3:4: cannot assign to this expression"])])
+
+    def test_calls(self):
+        self.check_statements([
+            ("f();", ["3:1: 'f' takes 1 argument, not 0"]),
+            ("f(1, 2);", ["3:1: 'f' takes 1 argument, not 2"]),
+            ("v(1);", ["3:1: 'v' takes 0 arguments, not 1"]),
+            ("write();", ["3:1: 'write' takes 1 argument, not 0"]),
+            ("read(1);", ["3:1: 'read' takes 0 arguments, not 1"]),
+            ("f(a);", ["3:3: argument 1 of 'f' has to be an integer, not an array"]),
+            ("va(1);", ["3:4: argument 1 of 'va' has to be an array, not an integer"]),
+            ("write(v());", ["3:8: argument 1 of 'write' has to be an integer, not a function without a result"]),
+        ])  # fmt: skip
+
+    def test_declarations(self):
+        self.check_cases([
+            ("int a; int a;", ["1:12: 'a' is already declared in line 1"]),
+            ("int a, a;", ["1:8: 'a' is already declared in line 1"]),
+            ("int f() {}\nint f;", ["2:5: 'f' is already declared in line 1"]),
+            ("void f() {}\nvoid f() {}", ["2:6: 'f' is already declared in line 1"]),
+            ("void f(int x, int x) {}", ["1:19: 'x' is already declared in line 1"]),
+            ("void f(int x) { int x; }", ["1:21: 'x' is already declared in line 1"]),
+            ("void f() { x; }\nint x;", ["1:12: 'x' is not declared"]),
+            ("void x;", ["1:6: the variable 'x' cannot have the type void"]),
+            ("const x = 1;", ["1:1: the declaration has no type; add 'int'"]),
+            ("int int x;", ["1:5: a declaration takes only one type"]),
+            ("int const const x = 1;", ["1:11: a declaration takes only one 'const'"]),
+            ("const int x;", ["1:11: the constant 'x' has no value"]),
+            ("const int x[2];", ["1:11: the array 'x' cannot be constant"]),
+            ("int x[2] = 1;", ["1:12: the array 'x' cannot have an initial value"]),
+            ("int x[];", ["1:5: the array 'x' has no length"]),
+            ("int x[0];", ["1:5: the array 'x' has no length"]),
+            ("const int f() {}", ["1:1: the result of a function cannot be constant"]),
+            ("void f(void x) {}", ["1:13: the parameter 'x' cannot have the type void"]),
+            ("void f(const int x) {}", ["1:18: the parameter 'x' cannot be constant"]),
+        ])  # fmt: skip
+
+    def test_returns(self):
+        self.check_cases([
+            ("int f() { return; }", ["1:11: the function 'f' has to return an integer"]),
+            ("void f() { return 1; }", ["1:12: the function 'f' has no result to return"]),
+            ("int f(int a[]) { return a; }", ["1:25: expected an integer, not an array"]),
+        ])  # fmt: skip
+
+    def test_main(self):
+        missing = "1:1: the program has no function 'main'"
+        self.assert_errors("int x;", missing)
+        self.assert_errors("int main;", missing)
+        self.assert_errors("void main(int x) {}", "1:6: 'main' cannot have parameters")
+
+    def test_order_and_scopes(self):
+        self.assert_valid("void main() { f(1); } int f(int x) { if (x) return g(); return 0; } int g() { return f(0); }")
+        self.assert_valid("int x; void f(int f) { int x; { int x; x = f; } } void main() { int main; main = x; }")
+        self.assert_valid("int read() { return 1; } int write; void main() { write = read(); }")
+
+    def test_memory_limits(self):
+        self.assert_valid("int a[1000000]; void main() { int a[999999]; int b; }")
+        self.assert_errors(
+            "int a[999999], b, c;\nvoid main() { int a[2147483647]; int b[1000000]; }\nvoid f(int x) { int a[1000000]; }",
+            "1:19: no memory left for 'c'; global variables are limited to 1000000 integers",
+            "2:19: no memory left for 'a'; the variables of a function are limited to 1000000 integers",
+            "3:21: no memory left for 'a'; the variables of a function are limited to 1000000 integers",
+        )
+
+    def test_many_declarations(self):
+        count = 50_000
+        names = [f"int x{i};" for i in range(count)]
+        self.assert_valid("".join(names) + "void main() {" + "".join(names) + "}")
+
+
+if __name__ == "__main__":
+    unittest.main()
