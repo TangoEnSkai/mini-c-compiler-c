@@ -15,10 +15,14 @@ $(STAGES):
 	@mkdir -p build
 	$(CC) -std=gnu99 $(CFLAGS) -o $@ $(SRC)
 
+# The generated files are checked in, so building does not need Python.
+grammar:
+	python3 tools/gentable.py grammar/minic.gr src/grammar.h src/grammar.c
+
 test: all
-	python3 tests/test_golden.py
+	python3 -m unittest discover -s tests
 
 clean:
 	rm -rf build
 
-.PHONY: all test clean
+.PHONY: all grammar test clean
