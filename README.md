@@ -1,55 +1,138 @@
-# Mini-C Compiler Construction in C
+# Mini-C compiler
 
-Complier Construction for Mini C Programming Language
+A compiler for Mini-C, a small subset of C, written in C11 without dependencies. It translates programs to U-code, the instructions of a simple stack machine, and runs them.
 
-## MiniC
+It is a project for learning how compilers work, so every stage can be looked at on its own.
 
-* `MiniC` is a simple **subset** of `the standard C language`
-  * It does **NOT** include:
-    * arrays
-    * structs
-    * unions
-    * files
-    * sets
-    * switch statements
-    * do statements
-    * or or many of the low level operators
-* The only data types permitted:
-  * `int`
-  * `float`
-* A complete grammar for MiniC is shown below link
-  * similar to the `yacc` grammar  
-* Here we use the convention that symbols beginning with
-  * upper-case letters:
-    * **nonterminals**
-  * and all other symbols:
-    * **terminals** (i.e., lexical tokens)
-* As in BNF, the vertical bar `|` to indicate _alternate definitions_ for a **nonterminal**
+## Quick start
 
-Here is the grammar of `MiniC` -> [click here!](mini_c.gr)
+You need a C compiler and `make`. The tests also need Python 3.
 
-### A MiniC Program to Compute the Cosine Function
+```sh
+make            # builds ./minic
+make test
+```
+
+```console
+$ ./minic samples/armstrong.mc
+153
+370
+371
+407
+$ echo "3  30 10 20" | ./minic samples/sort.mc
+10
+20
+30
+```
+
+This program prints the first ten Fibonacci numbers:
 
 ```c
-int main ()
-{
-  float cos, x, n, term, eps, alt;
-  // compute the cosine of x to within tolerance eps
-  // use an alternating series
+const int count = 10;
 
-  x = 3.14159;
-  eps = 0.1;
-  n = 1;
-  cos = 1;
-  term = 1;
-  alt = -1;
-  
-  while (term>eps)
-  {
-    term = term * x * x / n / (n+1);
-    cos = cos + alt * term;
-    alt = -alt;
-    n = n + 2;
-  }
+int fibonacci(int n)
+{
+    if (n < 2) return n;
+    return fibonacci(n - 1) + fibonacci(n - 2);
 }
+
+void main()
+{
+    int i;
+    while (i < count) write(fibonacci(i++));
+}
+// prints 0 1 1 2 3 5 8 13 21 34
 ```
+
+Mini-C has integers, one-dimensional arrays, functions, `if` and `while`. The [language reference](docs/language.md) describes all of it, and how it differs from C.
+
+## Errors
+
+Mistakes are reported with their position, and the compiler continues to find further ones:
+
+```console
+$ printf 'const int max = 3;\nvoid main()\n{\n    int a[4]\n    a[0] = 1;\n}\nint f() { retrun 1; }\n' | ./minic -
+<stdin>:5:5: error: unexpected 'a'
+<stdin>:7:18: error: unexpected '1'
+$ printf 'const int max = 3;\nvoid main()\n{\n    max = 4;\n    write(mix);\n}\n' | ./minic -
+<stdin>:4:5: error: cannot assign to the constant 'max'
+<stdin>:5:11: error: 'mix' is not declared
+$ printf 'int a[3];\nvoid main()\n{\n    int i;\n    while (i <= 3) a[i++] = 1;\n}\n' | ./minic -
+<stdin>:5:21: runtime error: index 3 is outside of the array, which has the length 3
+```
+
+The exit status is 0 for success, 1 for an error in the program, 2 for wrong usage or a file that cannot be read or written, and 3 for an error while the program runs.
+
+## How it works
+
+```text
+program.mc ─► scanner ─► parser ─► semantic analysis ─► code generator ─► virtual machine
+              tokens     tree      meaning of names     U-code            output
+```
+
+| Stage | Source | What it does |
+|---|---|---|
+| Scanner | [scanner.c](src/scanner.c) | Splits the text into tokens |
+| Parser | [parser.c](src/parser.c) | Recognizes the grammar with an LALR(1) table and builds the syntax tree |
+| Semantic analysis | [sema.c](src/sema.c) | Finds the declaration of every name and checks types, calls and assignments |
+| Code generator | [codegen.c](src/codegen.c) | Translates the tree to U-code |
+| Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack |
+
+`--emit` prints what a stage produces. Take this line:
+
+```console
+$ echo 'int b; void main() { int a; a = b + 1; }' > build/example.mc
+$ ./minic --emit=tokens build/example.mc | tail -8
+1:29	'a'
+1:31	'='
+1:33	'b'
+1:35	'+'
+1:37	'1'
+1:38	';'
+1:40	'}'
+2:1	end of file
+$ ./minic --emit=ast build/example.mc | tail -6
+            Nonterminal: EXP_ST
+               Nonterminal: ASSIGN_OP
+                  Terminal: a
+                  Nonterminal: ADD
+                     Terminal: b
+                     Terminal: 1
+$ ./minic --emit=ucode build/example.mc
+        bgn   1
+        call  main
+        end
+
+main:
+        proc  0 1
+        lod   1 0         ; b
+        ldc   1
+        add
+        str   2 0         ; a
+        ret
+```
+
+`--emit=rules` prints the grammar rules in the order in which the parser reduces them. The [U-code reference](docs/ucode.md) explains the instructions.
+
+The parser contains no knowledge about Mini-C. Its table is generated from [grammar/minic.gr](grammar/minic.gr) by [tools/gentable.py](tools/gentable.py). After a change of the grammar, run `make grammar`.
+
+## Tests
+
+| Command | What it runs |
+|---|---|
+| `make test` | All tests, including the programs and commands in this documentation |
+| `make fuzz SECONDS=60 SEED=1` | Random changes of the sample programs, with checks of the generated code |
+| `make test BUILD=build/san BIN=build/san/minic SANITIZE=address,undefined` | The tests with sanitizers |
+
+Three tests go beyond examples:
+
+- The generated table is compared entry by entry with the table of numbers that this project started with ([test_grammar.py](tests/test_grammar.py)).
+- Random programs have to print the same numbers as when a C compiler translates them ([test_against_c.py](tests/test_against_c.py)).
+- The fuzzer checks that the generated code keeps the stack balanced on every path ([fuzz.c](tests/fuzz.c)).
+
+## More
+
+- [Language reference](docs/language.md)
+- [U-code reference](docs/ucode.md)
+- [Design decisions](docs/decisions)
+- [Notes on compiler theory](notes)
