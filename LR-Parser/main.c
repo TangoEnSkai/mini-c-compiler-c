@@ -3,7 +3,7 @@
 
 void LRParser(FILE* sourceFile);
 
-void main(void)
+int main(void)
 {
 	FILE *sourceFile;
 //	sourceFile = fopen("perfect.mc", "r");
