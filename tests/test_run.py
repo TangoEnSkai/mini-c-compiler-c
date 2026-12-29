@@ -4,7 +4,7 @@ import pathlib
 import tempfile
 import unittest
 
-from minic import ROOT, SAMPLES, TestCase, minic
+from minic import ROOT, SAMPLES, TestCase, messages, minic
 
 
 class Run(TestCase):
@@ -17,7 +17,7 @@ class Run(TestCase):
             path = pathlib.Path(tmp) / "t.mc"
             path.write_text(source)
             status, out, err = minic(path, stdin=stdin)
-        return status, out, err.replace(str(path), "t.mc")
+        return status, out, messages(err).replace(str(path), "t.mc")
 
     def assert_values(self, cases, before=""):
         """Checks the values of many expressions with one program."""

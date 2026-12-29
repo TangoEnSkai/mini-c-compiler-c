@@ -2,6 +2,7 @@
 #ifndef SCANNER_H
 #define SCANNER_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "diag.h"
@@ -22,11 +23,16 @@ typedef struct {
     Arena *arena;
 } Scanner;
 
-void scanner_init(Scanner *s, const char *text, size_t length, Diag *diag, Arena *arena);
+/* Starts at the beginning of the source that belongs to diag. */
+void scanner_init(Scanner *s, Diag *diag, Arena *arena);
 
 /* Returns the next token, and TOK_END at the end of the text and ever after.
  * Errors are reported, and scanning continues behind them. */
 Token scan(Scanner *s);
+
+/* Tells whether a name is a keyword of C that Mini-C does not have. In Mini-C it
+ * is an identifier like any other. */
+bool is_missing_keyword(const char *name);
 
 /* Describes a token for an error message. The result is allocated in the arena. */
 const char *describe_token(Arena *arena, const Token *token);

@@ -86,6 +86,28 @@ class CommandLine(TestCase):
                 status = subprocess.run([MINIC, "-o", path, "-"], stdin=file, capture_output=True, timeout=60).returncode
             self.assertEqual((status, path.read_text()), (2, source))
 
+    def test_errors_show_the_source(self):
+        def shown(source):
+            status, _, err = minic("--emit=tokens", "-", stdin=source)
+            self.assertEqual(status, 1)
+            return err.split("\n", 1)[1]
+
+        cases = {
+            "a\n  $ b\nc": "    2 |   $ b\n      |   ^\n",
+            "\ta\t$": "    1 | \ta\t$\n      | \t \t^\n",
+            "$\r\n": "    1 | $\n      | ^\n",
+            "/* \u00e9\ud55c */ $": "    1 | /* \u00e9\ud55c */ $\n      |          ^\n",
+            "/* \x1b\0 */ $": "    1 | /* ?? */ $\n      |          ^\n",
+            "a" * 200 + "$" + "b" * 200: f"    1 | {'a' * 80}${'b' * 39}\n      | {' ' * 80}^\n",
+            "/*" + "\ud55c" * 100 + "*/$" + "\ud55c" * 100: None,
+        }
+        for source, want in cases.items():
+            with self.subTest(source):
+                got = shown(source)
+                self.assertNotIn("\ufffd", got)  # no part of a character
+                if want:
+                    self.assertTrue(got.startswith(want), got)
+
     def test_errors_name_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "bad.mc"

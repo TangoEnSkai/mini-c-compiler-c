@@ -196,7 +196,7 @@ static int emit_result(const Options *options, Scanner *scanner)
     Program program = generate_code(tree, &info);
     if (options->action == EMIT_UCODE)
         print_program(out, &program);
-    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .file = diag->file}) !=
+    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .source = diag->source}) !=
              RUN_FINISHED)
         status = EXIT_RUNTIME_ERROR;
     program_free(&program);
@@ -226,9 +226,10 @@ int main(int argc, char **argv)
     }
 
     Arena arena = {0};
-    Diag diag = {.file = strcmp(options.input, "-") == 0 ? "<stdin>" : options.input, .out = stderr};
+    const char *name = strcmp(options.input, "-") == 0 ? "<stdin>" : options.input;
+    Diag diag = {.source = {.file = name, .text = text, .length = length}, .out = stderr};
     Scanner scanner;
-    scanner_init(&scanner, text, length, &diag, &arena);
+    scanner_init(&scanner, &diag, &arena);
     bool prints_progress = options.action == EMIT_TOKENS || options.action == EMIT_RULES;
     int status = prints_progress ? emit_progress(&options, &scanner) : emit_result(&options, &scanner);
     arena_free(&arena);

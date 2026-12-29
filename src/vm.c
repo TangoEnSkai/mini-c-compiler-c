@@ -249,7 +249,7 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
         }
         if (m->error[0]) {
             fflush(options->out); /* so that the error comes last */
-            fprintf(options->errors, "%s:%d:%d: runtime error: %s\n", options->file, i->pos.line, i->pos.column, m->error);
+            print_message(options->errors, &options->source, i->pos, "runtime error", "%s", m->error);
             return RUN_FAILED;
         }
     }

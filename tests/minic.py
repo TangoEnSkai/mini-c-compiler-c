@@ -2,6 +2,7 @@
 
 import os
 import pathlib
+import re
 import subprocess
 import unittest
 
@@ -15,7 +16,12 @@ def minic(*args, stdin=b""):
     if isinstance(stdin, str):
         stdin = stdin.encode()
     p = subprocess.run([MINIC, *map(str, args)], input=stdin, capture_output=True, timeout=60)
-    return p.returncode, p.stdout.decode(), p.stderr.decode()
+    return p.returncode, p.stdout.decode(), p.stderr.decode(errors="replace")
+
+
+def messages(err):
+    """Removes the lines of the source that are shown below the messages."""
+    return re.sub(r"^ *\d* \| .*\n", "", err, flags=re.M)
 
 
 class TestCase(unittest.TestCase):
@@ -28,5 +34,5 @@ class TestCase(unittest.TestCase):
         for error in errors:
             position, message = error.split(": ", 1)
             want.append(f"<stdin>:{position}: error: {message}\n")
-        self.assertEqual(err, "".join(want), f"source: {source!r}")
+        self.assertEqual(messages(err), "".join(want), f"source: {source!r}")
         self.assertEqual(status, 1)

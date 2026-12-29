@@ -50,6 +50,8 @@ class Sema(TestCase):
             ("x = x + y;", ["3:1: 'x' is not declared", "3:9: 'y' is not declared"]),  # x is reported once
             ("{ int x; } x;", ["3:12: 'x' is not declared"]),
             ("x; x(1);", ["3:1: 'x' is not declared"]),
+            ("while (1) break;", ["3:11: Mini-C has no 'break'"]),
+            ("sizeof(i);", ["3:1: Mini-C has no 'sizeof'"]),
             ("h(1, x);", ["3:1: function 'h' is not declared", "3:6: 'x' is not declared"]),
             ("i = f;", ["3:5: 'f' is a function; call it as f(...)"]),
             ("f = 1;", ["3:1: 'f' is a function; call it as f(...)"]),
