@@ -102,7 +102,7 @@ class AgainstC(TestCase):
                 c.write_text(PRELUDE + program)
                 subprocess.run([CC, "-w", "-O0", "-fwrapv", "-o", binary, c], check=True, timeout=60)
                 want = subprocess.run([binary], capture_output=True, check=True, timeout=60).stdout.decode()
-                status, out, err = minic(source)
+                status, out, err = minic("-w", source)
                 self.assertEqual((status, err), (0, ""))
                 self.assertGreater(len(want.splitlines()), 5 * FUNCTIONS)
                 if out != want:

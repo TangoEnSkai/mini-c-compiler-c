@@ -94,6 +94,7 @@ static Type check_name(Checker *c, Node *node)
                  node->name);
         node->symbol = declare(c, SYMBOL_ERROR, TYPE_ERROR, node->name, node->pos);
     }
+    node->symbol->is_used = true;
     switch (node->symbol->kind) {
     case SYMBOL_VARIABLE:
     case SYMBOL_CONSTANT:
@@ -133,6 +134,8 @@ static Type check_call(Checker *c, Node *node)
             function = NULL;
         }
         callee->symbol = function;
+        if (function && function != c->function)
+            function->is_used = true;
     }
 
     int count = 0;
@@ -270,6 +273,21 @@ static void check_declaration(Checker *c, Node *declaration)
         check_declarator(c, item, type, is_const);
 }
 
+/* Warns about a name that is not used. This is known at the end of its scope. */
+static void check_use(Checker *c, const Node *name, const char *kind)
+{
+    if (!name->symbol->is_used)
+        warning_at(c->diag, name->pos, "the %s '%s' is never used", kind, name->name);
+}
+
+static void check_uses(Checker *c, const Node *declaration)
+{
+    for (const Node *item = declaration->son->brother; item; item = item->brother) {
+        const Node *name = item->son->son;
+        check_use(c, name, name->symbol->kind == SYMBOL_CONSTANT ? "constant" : "variable");
+    }
+}
+
 /* Declares a function, without its parameters and its body. */
 static void declare_function(Checker *c, Node *definition)
 {
@@ -321,6 +339,8 @@ static Pos start_of(const Node *statement)
     return statement->pos;
 }
 
+static bool is_empty(const Node *statement) { return statement->kind == NODE_EXP_ST && !statement->son; }
+
 /* Checks the contents of a block, whose scope is already open. */
 static bool check_block(Checker *c, Node *block)
 {
@@ -329,15 +349,16 @@ static bool check_block(Checker *c, Node *block)
         check_declaration(c, d);
     bool continues = true, was_reported = false;
     for (Node *s = statements ? statements->son : NULL; s; s = s->brother) {
-        bool is_empty = s->kind == NODE_EXP_ST && !s->son;
         int errors = c->diag->errors;
         bool statement_continues = check_statement(c, s);
-        if (!continues && !was_reported && !is_empty && c->diag->errors == errors) {
+        if (!continues && !was_reported && !is_empty(s) && c->diag->errors == errors) {
             warning_at(c->diag, start_of(s), "this statement is never reached");
             was_reported = true;
         }
         continues = continues && statement_continues;
     }
+    for (Node *d = declarations->son; d; d = d->brother)
+        check_uses(c, d);
     return continues;
 }
 
@@ -381,6 +402,13 @@ static bool is_always_true(const Node *node)
     return node->kind == NODE_NUMBER && node->value != 0;
 }
 
+/* Warns about a semicolon that is the whole body of a statement. */
+static void check_body(Checker *c, const Node *body, const char *keyword)
+{
+    if (is_empty(body))
+        warning_at(c->diag, body->pos, "the body of '%s' is empty; remove the ';', or write '{}'", keyword);
+}
+
 static void check_return(Checker *c, Node *node)
 {
     const Symbol *function = c->function;
@@ -416,11 +444,17 @@ static bool check_statement(Checker *c, Node *node)
         return false;
     case NODE_WHILE_ST:
         check_condition(c, node->son);
+        if (!has_effect(node->son)) /* the condition can do all the work, as in while (read() > 0); */
+            check_body(c, node->son->brother, "while");
         check_statement(c, node->son->brother);
         return !is_always_true(node->son); /* there is no break */
     default: /* if, with or without else */
         check_condition(c, node->son);
         continues = !node->son->brother->brother;
+        if (continues)
+            check_body(c, node->son->brother, "if");
+        else
+            check_body(c, node->son->brother->brother, "else");
         for (Node *s = node->son->brother; s; s = s->brother)
             continues |= check_statement(c, s);
         return continues;
@@ -436,6 +470,8 @@ static void check_function(Checker *c, Node *definition)
     open_scope(c);
     declare_parameters(c, name->brother);
     bool continues = check_block(c, body);
+    for (Node *p = name->brother->son; p; p = p->brother)
+        check_use(c, p->son->brother->son, "parameter");
     close_scope(c);
     if (continues && c->function->type == TYPE_INT && strcmp(name->name, "main") != 0)
         warning_at(c->diag, name->pos, "'%s' can end without a return statement, which makes its result 0", name->name);
@@ -483,5 +519,11 @@ bool check_program(Node *program, Diag *diag, Arena *arena, ProgramInfo *info)
             check_declaration(&c, node);
     }
     check_main(&c);
+    for (Node *node = program->son; node; node = node->brother) {
+        if (node->kind != NODE_FUNC_DEF)
+            check_uses(&c, node);
+        else if (node->son->son->brother->symbol != info->main)
+            check_use(&c, node->son->son->brother, "function");
+    }
     return diag->errors == errors;
 }

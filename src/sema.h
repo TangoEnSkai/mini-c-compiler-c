@@ -27,6 +27,7 @@ typedef struct Symbol {
     const char *name;
     Pos pos;       /* of the declaration; line 0 for built-in functions */
     int32_t value; /* SYMBOL_CONSTANT */
+    bool is_used;  /* apart from calls of a function by itself */
 
     /* SYMBOL_VARIABLE. Variables live at an offset in the memory of the program
      * (globals) or of a function call. An array parameter takes two words, the

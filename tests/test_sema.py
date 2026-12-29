@@ -135,17 +135,18 @@ class Sema(TestCase):
         self.assert_errors("int main;", missing)
         self.assert_errors("void main(int x) {}", "1:6: 'main' cannot have parameters")
 
-    def assert_warnings(self, source, *warnings):
+    def assert_warnings(self, source, *warnings, unused=False):
         """Checks that a program is accepted with exactly the given "line:column: message" warnings."""
         status, _, err = minic("--emit=ucode", "-", stdin=source)
+        lines = [w for w in messages(err).splitlines() if unused or not w.endswith("is never used")]
         want = [f"<stdin>:{position}: warning: {message}" for position, message in (w.split(": ", 1) for w in warnings)]
-        self.assertEqual((status, messages(err).splitlines()), (0, want), f"source: {source!r}")
+        self.assertEqual((status, lines), (0, want), f"source: {source!r}")
 
     def test_warnings_about_conditions(self):
         message = "the condition is an assignment; use '==' to compare, or add parentheses"
         before = "void main() { int i;\n"
-        self.assert_warnings(before + "if (i = 0) ; while (i = i - 1) ; }", f"2:7: {message}", f"2:23: {message}")
-        for source in ("if ((i = 0)) ;", "while ((i = read())) ;", "if (i == 0) ;", "if (i -= 1) ;", "if (!(i = 0)) ;"):
+        self.assert_warnings(before + "if (i = 0){} while (i = i - 1){} }", f"2:7: {message}", f"2:23: {message}")
+        for source in ("if ((i = 0)){}", "while ((i = read())) ;", "if (i == 0){}", "if (i -= 1){}", "if (!(i = 0)){}"):
             with self.subTest(source):
                 self.assert_warnings(before + source + "}")
 
@@ -173,7 +174,7 @@ class Sema(TestCase):
             "{ return; } i = 1;": [f"2:13: {message}"],
             "if (i) return; else return; f();": [f"2:29: {message}"],
             "while (1) { return; i++; } i = 1;": [f"2:21: {message}", f"2:28: {message}"],
-            "while (forever) ; if (i) ;": [f"2:19: {message}"],
+            "while (forever){} if (i){}": [f"2:19: {message}"],
             "return; { return; i = 1; }": [f"2:19: {message}", f"2:9: {message}"],
             "return;;": [],
             "if (i) return; i = 1;": [],
@@ -201,6 +202,40 @@ class Sema(TestCase):
             with self.subTest(body):
                 self.assert_warnings(f"int f(int n) {{ {body} }} void main() {{}}", *warnings)
         self.assert_warnings("int main() {}")
+
+    def test_warnings_about_unused_names(self):
+        main = "\nvoid main() {}"
+        for source, warnings in {
+            "int a, b[2]; const int c = 1;" + main: [
+                "1:5: the variable 'a' is never used",
+                "1:8: the variable 'b' is never used",
+                "1:24: the constant 'c' is never used",
+            ],
+            "void f(int x, int p[]) {}" + main: [
+                "1:12: the parameter 'x' is never used",
+                "1:19: the parameter 'p' is never used",
+                "1:6: the function 'f' is never used",
+            ],
+            "void main() { int a = 1; { int a; a = 2; } }": ["1:19: the variable 'a' is never used"],
+            "int x; void main() { int x; x = 1; }": ["1:5: the variable 'x' is never used"],
+            "int f(int n) { return f(n - 1); }" + main: ["1:5: the function 'f' is never used"],
+            "int a[1]; const int c = 1; void main() { g(a); f(c); } void f(int n) { n = 1; } void g(int p[]) { p[0]++; }": [],
+            "int read() { return 1; }" + main: ["1:5: the function 'read' is never used"],
+        }.items():
+            with self.subTest(source):
+                self.assert_warnings(source, *warnings, unused=True)
+
+    def test_warnings_about_empty_bodies(self):
+        message = "the body of '{}' is empty; remove the ';', or write '{{}}'"
+        for source, warning in {
+            "if (i) ; i = 1;": "2:8: " + message.format("if"),
+            "if (i) i = 1; else ; i = 1;": "2:20: " + message.format("else"),
+            "while (i) ; i = 1;": "2:11: " + message.format("while"),
+            "if (i) {} while (i) {} if (i) ; else i = 1;": None,
+            "while (i--) ; while (read() > 0) ;": None,
+        }.items():
+            with self.subTest(source):
+                self.assert_warnings("void main() { int i;\n" + source + "}", *[warning] if warning else [])
 
     def test_when_warnings_are_printed(self):
         source = "void main() { 1; }"
