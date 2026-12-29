@@ -115,6 +115,9 @@ static bool reduce(Parser *p, const Rule *rule)
             result.depth = right[i].depth;
     }
 
+    if (rule->lhs == NT_PRIMARY_EXP && rule->length == 3)
+        result.first->in_parentheses = true;
+
     if (rule->node >= 0) {
         /* Errors about "a + b" should point to the operator. It is the second
          * symbol in all rules that start with an operand. */

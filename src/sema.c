@@ -308,16 +308,77 @@ static void declare_parameters(Checker *c, Node *parameters)
 
 /* ---- Statements ---- */
 
-static void check_statement(Checker *c, Node *node);
+/* The functions for statements return whether the program can continue behind the
+ * statement. If they return false, it certainly does not. */
+static bool check_statement(Checker *c, Node *node);
+
+/* Returns the position of a statement. That of an expression is its operator. */
+static Pos start_of(const Node *statement)
+{
+    if (statement->kind == NODE_EXP_ST)
+        while (statement->son)
+            statement = statement->son;
+    return statement->pos;
+}
 
 /* Checks the contents of a block, whose scope is already open. */
-static void check_block(Checker *c, Node *block)
+static bool check_block(Checker *c, Node *block)
 {
     Node *declarations = block->son, *statements = declarations->brother;
     for (Node *d = declarations->son; d; d = d->brother)
         check_declaration(c, d);
-    for (Node *s = statements ? statements->son : NULL; s; s = s->brother)
-        check_statement(c, s);
+    bool continues = true, was_reported = false;
+    for (Node *s = statements ? statements->son : NULL; s; s = s->brother) {
+        bool is_empty = s->kind == NODE_EXP_ST && !s->son;
+        int errors = c->diag->errors;
+        bool statement_continues = check_statement(c, s);
+        if (!continues && !was_reported && !is_empty && c->diag->errors == errors) {
+            warning_at(c->diag, start_of(s), "this statement is never reached");
+            was_reported = true;
+        }
+        continues = continues && statement_continues;
+    }
+    return continues;
+}
+
+/* Checks the condition of an if or while statement. */
+static void check_condition(Checker *c, Node *node)
+{
+    check_integer(c, node);
+    if (node->kind == NODE_ASSIGN_OP && !node->in_parentheses)
+        warning_at(c->diag, node->pos, "the condition is an assignment; use '==' to compare, or add parentheses");
+}
+
+/* Tells whether evaluating an expression can do more than produce a value. */
+static bool has_effect(const Node *node)
+{
+    switch (node->kind) {
+    case NODE_CALL:
+    case NODE_ASSIGN_OP:
+    case NODE_ADD_ASSIGN:
+    case NODE_SUB_ASSIGN:
+    case NODE_MUL_ASSIGN:
+    case NODE_DIV_ASSIGN:
+    case NODE_MOD_ASSIGN:
+    case NODE_PRE_INC:
+    case NODE_PRE_DEC:
+    case NODE_POST_INC:
+    case NODE_POST_DEC:
+        return true;
+    default:
+        for (const Node *operand = node->son; operand; operand = operand->brother)
+            if (has_effect(operand))
+                return true;
+        return false;
+    }
+}
+
+/* Tells whether a condition is a constant other than 0. */
+static bool is_always_true(const Node *node)
+{
+    if (node->kind == NODE_IDENT)
+        return node->symbol->kind == SYMBOL_CONSTANT && node->symbol->value != 0;
+    return node->kind == NODE_NUMBER && node->value != 0;
 }
 
 static void check_return(Checker *c, Node *node)
@@ -333,26 +394,36 @@ static void check_return(Checker *c, Node *node)
     }
 }
 
-static void check_statement(Checker *c, Node *node)
+static bool check_statement(Checker *c, Node *node)
 {
+    bool continues;
     switch (node->kind) {
     case NODE_COMPOUND_ST:
         open_scope(c);
-        check_block(c, node);
+        continues = check_block(c, node);
         close_scope(c);
-        break;
+        return continues;
     case NODE_EXP_ST:
-        if (node->son)
-            check_expression(c, node->son);
-        break;
+        if (!node->son)
+            return true;
+        check_expression(c, node->son);
+        if (!has_effect(node->son))
+            warning_at(c->diag, node->son->pos, "this statement has no effect%s",
+                       node->son->kind == NODE_EQ ? "; did you mean '='?" : "");
+        return true;
     case NODE_RETURN_ST:
         check_return(c, node);
-        break;
-    default: /* if, if-else and while: a condition and one or two statements */
-        check_integer(c, node->son);
+        return false;
+    case NODE_WHILE_ST:
+        check_condition(c, node->son);
+        check_statement(c, node->son->brother);
+        return !is_always_true(node->son); /* there is no break */
+    default: /* if, with or without else */
+        check_condition(c, node->son);
+        continues = !node->son->brother->brother;
         for (Node *s = node->son->brother; s; s = s->brother)
-            check_statement(c, s);
-        break;
+            continues |= check_statement(c, s);
+        return continues;
     }
 }
 
@@ -364,8 +435,10 @@ static void check_function(Checker *c, Node *definition)
     /* Parameters and the outermost variables share a scope. */
     open_scope(c);
     declare_parameters(c, name->brother);
-    check_block(c, body);
+    bool continues = check_block(c, body);
     close_scope(c);
+    if (continues && c->function->type == TYPE_INT && strcmp(name->name, "main") != 0)
+        warning_at(c->diag, name->pos, "'%s' can end without a return statement, which makes its result 0", name->name);
     c->function = NULL;
 }
 

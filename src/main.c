@@ -36,9 +36,10 @@ static const struct {
 typedef struct {
     Action action;
     const char *input, *output;
+    bool hides_warnings;
 } Options;
 
-static const char usage[] = "usage: minic [--emit=STAGE] [-o FILE] PROGRAM\n"
+static const char usage[] = "usage: minic [--emit=STAGE] [-o FILE] [-w] PROGRAM\n"
                             "\n"
                             "Compiles and runs a Mini-C program. PROGRAM is a file, or - for standard input.\n"
                             "\n"
@@ -47,6 +48,7 @@ static const char usage[] = "usage: minic [--emit=STAGE] [-o FILE] PROGRAM\n"
                             "  --emit=ast     print the syntax tree\n"
                             "  --emit=ucode   print the generated code\n"
                             "  -o FILE        write the output to FILE\n"
+                            "  -w             do not print warnings\n"
                             "\n"
                             "exit status: 0 success, 1 error in the program, 2 wrong usage or a file problem,\n"
                             "             3 error while running the program\n";
@@ -68,6 +70,8 @@ static bool parse_options(int argc, char **argv, Options *options)
             continue;
         if (strcmp(arg, "-o") == 0 && i + 1 < argc && !options->output)
             options->output = argv[++i];
+        else if (strcmp(arg, "-w") == 0)
+            options->hides_warnings = true;
         else if ((arg[0] != '-' || strcmp(arg, "-") == 0) && !options->input)
             options->input = arg;
         else
@@ -227,7 +231,9 @@ int main(int argc, char **argv)
 
     Arena arena = {0};
     const char *name = strcmp(options.input, "-") == 0 ? "<stdin>" : options.input;
-    Diag diag = {.source = {.file = name, .text = text, .length = length}, .out = stderr};
+    Diag diag = {.source = {.file = name, .text = text, .length = length},
+                 .out = stderr,
+                 .hides_warnings = options.hides_warnings};
     Scanner scanner;
     scanner_init(&scanner, &diag, &arena);
     bool prints_progress = options.action == EMIT_TOKENS || options.action == EMIT_RULES;

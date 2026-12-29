@@ -8,6 +8,7 @@
 #ifndef AST_H
 #define AST_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -17,6 +18,7 @@
 typedef struct Node {
     NodeKind kind;
     Pos pos; /* of the operator, or else of the first token */
+    bool in_parentheses; /* they leave no other trace */
     struct Node *son, *brother;
     const char *name;      /* NODE_IDENT */
     int32_t value;         /* NODE_NUMBER */

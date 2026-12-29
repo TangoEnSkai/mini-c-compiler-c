@@ -2,6 +2,7 @@
 #ifndef DIAG_H
 #define DIAG_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -21,6 +22,8 @@ typedef struct {
     Source source;
     FILE *out;  /* or NULL to only count the errors */
     int errors; /* number of errors reported so far */
+    int warnings;
+    bool hides_warnings;
 } Diag;
 
 #if defined(__GNUC__)
@@ -37,5 +40,9 @@ void print_message(FILE *out, const Source *source, Pos pos, const char *kind, c
 /* Reports an error in the program. After a number of errors, further ones are
  * counted but no longer printed. */
 void error_at(Diag *diag, Pos pos, const char *format, ...) PRINTF_LIKE(3, 4);
+
+/* Reports something that is allowed, but probably a mistake. After an error, the
+ * errors are more important, and warnings are left out. */
+void warning_at(Diag *diag, Pos pos, const char *format, ...) PRINTF_LIKE(3, 4);
 
 #endif

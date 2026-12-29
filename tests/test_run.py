@@ -16,7 +16,7 @@ class Run(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "t.mc"
             path.write_text(source)
-            status, out, err = minic(path, stdin=stdin)
+            status, out, err = minic("-w", path, stdin=stdin)
         return status, out, messages(err).replace(str(path), "t.mc")
 
     def assert_values(self, cases, before=""):
