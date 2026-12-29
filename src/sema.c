@@ -86,6 +86,39 @@ static void check_integer(Checker *c, Node *node)
         error_at(c->diag, node->pos, "expected an integer, not %s", describe_type(type));
 }
 
+/* Finds the value of an expression that was already checked, if it consists of
+ * numbers and constants. Returns false for all others, and if it overflows. */
+static bool constant_value(const Node *node, int64_t *value)
+{
+    int64_t x, y = 0;
+    switch (node->kind) {
+    case NODE_NUMBER:
+        *value = node->value;
+        return true;
+    case NODE_IDENT:
+        *value = node->symbol->value;
+        return node->symbol->kind == SYMBOL_CONSTANT;
+    case NODE_UNARY_MINUS:
+    case NODE_ADD:
+    case NODE_SUB:
+    case NODE_MUL:
+        if (!constant_value(node->son, &x) || (node->son->brother && !constant_value(node->son->brother, &y)))
+            return false;
+        *value = node->kind == NODE_UNARY_MINUS ? -x : node->kind == NODE_ADD ? x + y : node->kind == NODE_SUB ? x - y : x * y;
+        return INT32_MIN <= *value && *value <= INT32_MAX;
+    default:
+        return false;
+    }
+}
+
+/* Warns if a division has a divisor that is always 0. */
+static void check_divisor(Checker *c, const Node *node)
+{
+    int64_t divisor;
+    if (constant_value(node->son->brother, &divisor) && divisor == 0)
+        warning_at(c->diag, node->pos, "division by zero");
+}
+
 static Type check_name(Checker *c, Node *node)
 {
     node->symbol = lookup(c, node->name);
@@ -113,7 +146,13 @@ static Type check_index(Checker *c, Node *node)
     if (type != TYPE_ARRAY && type != TYPE_ERROR)
         error_at(c->diag, array->pos, "expected an array, not %s", describe_type(type));
     check_integer(c, index);
-    return type == TYPE_ARRAY ? TYPE_INT : TYPE_ERROR;
+    if (type != TYPE_ARRAY)
+        return TYPE_ERROR;
+    int64_t value;
+    int length = array->symbol->length;
+    if (!array->symbol->is_parameter && constant_value(index, &value) && (value < 0 || value >= length))
+        warning_at(c->diag, node->pos, "index %d is outside of the array, which has the length %d", (int)value, length);
+    return TYPE_INT;
 }
 
 static Type check_call(Checker *c, Node *node)
@@ -190,6 +229,8 @@ static Type check_expression(Checker *c, Node *node)
     case NODE_MOD_ASSIGN:
         check_target(c, node->son);
         check_integer(c, node->son->brother);
+        if (node->kind == NODE_DIV_ASSIGN || node->kind == NODE_MOD_ASSIGN)
+            check_divisor(c, node);
         return TYPE_INT;
     case NODE_PRE_INC:
     case NODE_PRE_DEC:
@@ -200,6 +241,8 @@ static Type check_expression(Checker *c, Node *node)
     default: /* all other operators take and return integers */
         for (Node *operand = node->son; operand; operand = operand->brother)
             check_integer(c, operand);
+        if (node->kind == NODE_DIV || node->kind == NODE_MOD)
+            check_divisor(c, node);
         return TYPE_INT;
     }
 }
@@ -397,9 +440,8 @@ static bool has_effect(const Node *node)
 /* Tells whether a condition is a constant other than 0. */
 static bool is_always_true(const Node *node)
 {
-    if (node->kind == NODE_IDENT)
-        return node->symbol->kind == SYMBOL_CONSTANT && node->symbol->value != 0;
-    return node->kind == NODE_NUMBER && node->value != 0;
+    int64_t value;
+    return constant_value(node, &value) && value != 0;
 }
 
 /* Warns about a semicolon that is the whole body of a statement. */

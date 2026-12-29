@@ -225,6 +225,27 @@ class Sema(TestCase):
             with self.subTest(source):
                 self.assert_warnings(source, *warnings, unused=True)
 
+    def test_warnings_about_certain_errors(self):
+        before = "const int zero = 0, two = 2; int a[3]; void f(int p[]) { p[9] = 1; }\nvoid main() { int i;\n"
+        division, index = "division by zero", "index {} is outside of the array, which has the length 3"
+        for source, warning in {
+            "i = i / 0;": "3:7: " + division,
+            "i = i % zero;": "3:7: " + division,
+            "i /= two - 2;": "3:3: " + division,
+            "i %= (zero * 5);": "3:3: " + division,
+            "a[3] = 1;": "3:2: " + index.format(3),
+            "a[-1]++;": "3:2: " + index.format(-1),
+            "f(a); i = a[two + 1];": "3:12: " + index.format(3),
+            "a[0] = a[two] = a[two - 1] = i / two;": None,
+            "i = i / (i - i); a[i] = 1;": None,
+            "i = 0 / 1; { int zero; i = i / zero; }": None,
+            "i = i / (2147483647 + 1 + 2147483647 + 1);": None,  # wraps around, which the compiler does not follow
+            "i = a[2147483647 * 2 + 2];": None,
+        }.items():
+            with self.subTest(source):
+                self.assert_warnings(before + source + "}", *[warning] if warning else [])
+        self.assert_errors("void main() { x[5] = y / 0; }", "1:15: 'x' is not declared", "1:22: 'y' is not declared")
+
     def test_warnings_about_empty_bodies(self):
         message = "the body of '{}' is empty; remove the ';', or write '{{}}'"
         for source, warning in {
