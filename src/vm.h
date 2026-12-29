@@ -9,7 +9,7 @@
 
 typedef enum {
     RUN_FINISHED,
-    RUN_FAILED, /* a runtime error, which was reported */
+    RUN_FAILED, /* a runtime error, which was reported with the active calls */
     RUN_STOPPED /* max_jumps was reached */
 } RunResult;
 

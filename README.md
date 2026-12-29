@@ -73,6 +73,17 @@ $ printf 'int a[3];\nvoid main()\n{\n    int i;\n    while (i <= 3) a[i++] = 1;\
 
 Code that is allowed but probably wrong, such as `if (i = 0)`, causes a [warning](docs/language.md#warnings).
 
+A runtime error inside of functions also shows how the program got there:
+
+```console
+$ printf 'int divide(int a, int b) { return a / b; }\nvoid main()\n{\n    write(divide(6, 2));\n    write(divide(6, 0));\n}\n' | ./minic -
+3
+<stdin>:1:37: runtime error: division by zero
+    1 | int divide(int a, int b) { return a / b; }
+      |                                     ^
+<stdin>:5:11: note: 'divide' was called here
+```
+
 The exit status is 0 for success, 1 for an error in the program, 2 for wrong usage or a file that cannot be read or written, and 3 for an error while the program runs.
 
 ## How it works

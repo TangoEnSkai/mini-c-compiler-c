@@ -25,7 +25,8 @@ class Run(TestCase):
         self.assert_output(before + "void main() {\n" + statements + "}", *cases.values())
 
     def assert_runtime_error(self, source, message, stdin="", out=""):
-        self.assertEqual(self.run_program(source, stdin), (3, out, f"t.mc:{message}\n"), source)
+        status, actual_out, err = self.run_program(source, stdin)
+        self.assertEqual((status, actual_out, err.splitlines()[:1]), (3, out, [f"t.mc:{message}"]), source)
 
     def test_samples(self):
         cases = {
@@ -216,7 +217,29 @@ class Run(TestCase):
                 with self.subTest(source):
                     status, out, err = self.run_program(source.replace("-2147483648", "-2147483647 - 1"))
                     want = message.format(column, index).replace("2:", "3:", 1) if column else message.format(3, index)
-                    self.assertEqual((status, out, err), (3, "", f"t.mc:{want}\n"))
+                    self.assertEqual((status, out, err.splitlines()[0]), (3, "", f"t.mc:{want}"))
+
+    def test_active_calls(self):
+        source = ("int d(int a, int b) { return a / b; }\nint g(int x) {\n  d(1, 1);\n  return 1 + d(x, 0);\n}\n"
+                  "void main() {\n  d(2, 1);\n  write(g(1));\n}")  # fmt: skip
+        self.assertEqual(self.run_program(source), (3, "", (
+            "t.mc:1:32: runtime error: division by zero\n"
+            "t.mc:4:14: note: 'd' was called here\n"
+            "t.mc:8:9: note: 'g' was called here\n")))  # fmt: skip
+        self.assertEqual(self.run_program("void main() { 1 / 0; }"), (3, "", "t.mc:1:17: runtime error: division by zero\n"))
+
+    def test_active_calls_of_a_recursion(self):
+        for depth in (1, 9, 10, 11, 12, 100):
+            with self.subTest(depth):
+                # Every call is made from the same place, except the first.
+                source = f"int f(int n) {{ if (n == 1) return 1 / 0; return f(n - 1); }}\nvoid main() {{ f({depth}); }}"
+                notes = self.run_program(source)[2].splitlines()[1:]
+                call = "t.mc:1:49: note: 'f' was called here"
+                first = "t.mc:2:15: note: 'f' was called here"
+                if depth <= 11:
+                    self.assertEqual(notes, [call] * (depth - 1) + [first])
+                else:
+                    self.assertEqual(notes, [call] * 5 + [f"t.mc: note: {depth - 10} more calls"] + [call] * 4 + [first])
 
     def test_stack_overflow(self):
         self.assert_output("int f(int n) { if (n == 0) return 0; return 1 + f(n - 1); } void main() { write(f(200000)); }", 200000)
@@ -231,7 +254,7 @@ class Run(TestCase):
         source = "int f() { return " + "1+(" * 20 + "f()" + ")" * 20 + "; } void main() { f(); }"
         status, out, err = self.run_program(source)
         self.assertEqual((status, out), (3, ""))
-        self.assertRegex(err, r"^t\.mc:1:\d+: runtime error: stack overflow\n$")
+        self.assertRegex(err, r"^t\.mc:1:\d+: runtime error: stack overflow\n")
 
 
 class Listing(TestCase):

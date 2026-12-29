@@ -135,6 +135,24 @@ static int32_t read_number(Machine *m, FILE *in)
     return value > limit ? 0 : (int32_t)(is_negative ? -value : value);
 }
 
+/* Prints where the active calls were made, the latest first. Of a deep recursion,
+ * only both ends are shown. */
+static void print_calls(const Machine *m, const Program *program, const RunOptions *options)
+{
+    enum { MAX_SHOWN = 5 }; /* at each end */
+    /* The first call is that of main, which is not in the source. */
+    for (int i = m->call_count - 1; i > 0; i--) {
+        int latest = m->call_count - 1 - i;
+        if (latest == MAX_SHOWN && i > MAX_SHOWN + 1) {
+            fprintf(options->errors, "%s: note: %d more calls\n", options->source.file, i - MAX_SHOWN);
+            i = MAX_SHOWN;
+        }
+        const Instruction *call = &program->code[m->calls[i].return_to - 1];
+        fprintf(options->errors, "%s:%d:%d: note: '%s' was called here\n", options->source.file, call->pos.line,
+                call->pos.column, program->functions[call->a].name);
+    }
+}
+
 static RunResult execute(Machine *m, const Program *program, const RunOptions *options)
 {
     int next = 0;
@@ -250,6 +268,7 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
         if (m->error[0]) {
             fflush(options->out); /* so that the error comes last */
             print_message(options->errors, &options->source, i->pos, "runtime error", "%s", m->error);
+            print_calls(m, program, options);
             return RUN_FAILED;
         }
     }
