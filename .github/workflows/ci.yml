@@ -27,6 +27,12 @@ jobs:
       # New random programs for every run. The log shows the seed, so that a failure can be repeated.
       - run: SEED=${{ github.run_id }} PROGRAMS=10 make test CC=${{ matrix.cc }} WERROR=1
 
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make coverage WERROR=1
+
   sanitizers:
     runs-on: ubuntu-latest
     steps:
