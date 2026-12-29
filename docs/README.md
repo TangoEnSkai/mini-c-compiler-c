@@ -8,6 +8,7 @@ The [README](../README.md) shows how to build and use the compiler, and how its 
 |---|---|
 | [The Mini-C language](language.md) | What can a program contain, and what does it mean? |
 | [U-code](ucode.md) | What does the compiler generate, and how does the machine run it? |
+| [The optimizer](optimizer.md) | What does the option `-O` change? |
 
 Often needed:
 
@@ -22,6 +23,7 @@ Often needed:
 2. [Generate the parsing table with a script in this repository](decisions/0002-table-generator.md)
 3. [Change some instructions of U-code](decisions/0003-ucode-instructions.md)
 4. [Run U-code in a virtual machine](decisions/0004-virtual-machine.md)
+5. [Optimize U-code, but only on request](decisions/0005-optimizer.md)
 
 ## Elsewhere
 

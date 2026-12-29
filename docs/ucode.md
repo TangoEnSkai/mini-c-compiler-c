@@ -1,6 +1,6 @@
 # U-code
 
-U-code is the output of the compiler: the instructions of a stack machine. `minic --emit=ucode` prints it, and the [virtual machine](../src/vm.c) runs it.
+U-code is the output of the compiler: the instructions of a stack machine. `minic --emit=ucode` prints it, and the [virtual machine](../src/vm.c) runs it. With `-O`, the [optimizer](optimizer.md) makes it shorter first.
 
 The name and most instructions come from the U-code that textbooks use for teaching compilers. [Decision 3](decisions/0003-ucode-instructions.md) explains the differences.
 

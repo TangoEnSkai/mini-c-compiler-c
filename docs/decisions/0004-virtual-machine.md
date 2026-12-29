@@ -1,6 +1,6 @@
 # 4. Run U-code in a virtual machine
 
-Date: 2026-12-23. Status: accepted.
+Date: 2026-12-23. Status: accepted. [Decision 5](0005-optimizer.md) adds an optional optimizer.
 
 ## Context
 
