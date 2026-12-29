@@ -1,8 +1,10 @@
+import os
 import pathlib
+import subprocess
 import tempfile
 import unittest
 
-from minic import ROOT, TestCase, minic
+from minic import MINIC, ROOT, TestCase, minic
 
 SAMPLE = ROOT / "samples" / "perfect.mc"
 
@@ -36,6 +38,53 @@ class CommandLine(TestCase):
             status, _, err = minic("--emit=ast", "-o", pathlib.Path(tmp) / "no" / "out", SAMPLE)
             self.assertEqual(status, 2)
             self.assertIn("No such file or directory", err)
+
+    def test_errors_keep_the_output_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "out"
+            for source, stages in [
+                ("void main() { @ }", ["tokens", "rules", "ast", "ucode", "run"]),
+                ("void main() { 1 1 }", ["rules", "ast", "ucode", "run"]),
+                ("void main() { x; }", ["ucode", "run"]),
+            ]:
+                for stage in stages:
+                    with self.subTest(source, stage=stage):
+                        path.write_text("keep")
+                        args = [] if stage == "run" else [f"--emit={stage}"]
+                        status, out, err = minic(*args, "-o", path, "-", stdin=source)
+                        self.assertEqual((status, out, path.read_text()), (1, "", "keep"))
+                        self.assertEqual(err.count("error:"), 1)
+
+    def test_output_file_of_every_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "out"
+            for args in (["--emit=tokens"], ["--emit=rules"], ["--emit=ucode"], []):
+                with self.subTest(args):
+                    self.assertEqual(minic(*args, "-o", path, SAMPLE), (0, "", ""))
+                    self.assertEqual(path.read_text(), minic(*args, SAMPLE)[1])
+
+    def test_runtime_errors_keep_what_was_written(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "out"
+            self.assertEqual(minic("-o", path, "-", stdin="void main() { write(1); write(1 / 0); }")[0], 3)
+            self.assertEqual(path.read_text(), "1\n")
+
+    def test_output_is_the_input(self):
+        source = "void main() { write(1); }"
+        with tempfile.TemporaryDirectory() as tmp:
+            path, link, hard_link = (pathlib.Path(tmp) / name for name in ("a.mc", "link", "hard"))
+            path.write_text(source)
+            link.symlink_to(path)
+            os.link(path, hard_link)
+            for output in (path, link, hard_link):
+                with self.subTest(output.name):
+                    status, out, err = minic("-o", output, path)
+                    self.assertEqual((status, out), (2, ""))
+                    self.assertEqual(err, f"minic: {output}: is both the input and the output\n")
+                    self.assertEqual(path.read_text(), source)
+            with path.open("rb") as file:
+                status = subprocess.run([MINIC, "-o", path, "-"], stdin=file, capture_output=True, timeout=60).returncode
+            self.assertEqual((status, path.read_text()), (2, source))
 
     def test_errors_name_the_file(self):
         with tempfile.TemporaryDirectory() as tmp:
