@@ -9,8 +9,9 @@
 
 typedef enum {
     RUN_FINISHED,
-    RUN_FAILED, /* a runtime error, which was reported with the active calls */
-    RUN_STOPPED /* max_jumps was reached */
+    RUN_FAILED,   /* a runtime error, which was reported with the active calls */
+    RUN_STOPPED,  /* max_jumps was reached */
+    RUN_NO_OUTPUT /* writing failed; that is not reported, but ferror(out) tells it */
 } RunResult;
 
 typedef struct {

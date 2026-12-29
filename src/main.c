@@ -200,8 +200,8 @@ static int emit_result(const Options *options, Scanner *scanner)
     Program program = generate_code(tree, &info);
     if (options->action == EMIT_UCODE)
         print_program(out, &program);
-    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .source = diag->source}) !=
-             RUN_FINISHED)
+    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .source = diag->source}) ==
+             RUN_FAILED)
         status = EXIT_RUNTIME_ERROR;
     program_free(&program);
     return close_output(options, out, status);
