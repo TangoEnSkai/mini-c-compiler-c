@@ -1,7 +1,6 @@
 #include "diag.h"
 
 #include <stdarg.h>
-#include <stdbool.h>
 #include <string.h>
 
 enum {
@@ -68,18 +67,31 @@ void print_message(FILE *out, const Source *source, Pos pos, const char *kind, c
     va_end(args);
 }
 
-void error_at(Diag *diag, Pos pos, const char *format, ...)
+/* Prints one of count messages of a kind, unless there were too many. */
+static void report(const Diag *diag, int count, Pos pos, const char *kind, const char *format, va_list args)
 {
-    diag->errors++;
     if (!diag->out)
         return;
-    if (diag->errors > MAX_PRINTED) {
-        if (diag->errors == MAX_PRINTED + 1)
-            fprintf(diag->out, "%s: too many errors\n", diag->source.file);
-        return;
-    }
+    if (count <= MAX_PRINTED)
+        print_message_list(diag->out, &diag->source, pos, kind, format, args);
+    else if (count == MAX_PRINTED + 1)
+        fprintf(diag->out, "%s: too many %ss\n", diag->source.file, kind);
+}
+
+void error_at(Diag *diag, Pos pos, const char *format, ...)
+{
     va_list args;
     va_start(args, format);
-    print_message_list(diag->out, &diag->source, pos, "error", format, args);
+    report(diag, ++diag->errors, pos, "error", format, args);
+    va_end(args);
+}
+
+void warning_at(Diag *diag, Pos pos, const char *format, ...)
+{
+    if (diag->hides_warnings || diag->errors)
+        return;
+    va_list args;
+    va_start(args, format);
+    report(diag, ++diag->warnings, pos, "warning", format, args);
     va_end(args);
 }

@@ -18,7 +18,7 @@ def blocks(path, language):
 
 class Documentation(TestCase):
     def test_programs(self):
-        """Comments at the end of a program say what it prints and which error it causes."""
+        """Comments at the end of a program say what it prints and which warning or error it causes."""
         count = 0
         for path in DOCUMENTS[:1] + [ROOT / "docs" / "language.md"]:
             for line, program in blocks(path, "c"):
@@ -26,14 +26,16 @@ class Documentation(TestCase):
                     count += 1
                     prints = re.search(r"^// prints (.*)", program, re.M)
                     error = re.search(r"^// (runtime )?error: ([\d:]+): (.*)", program, re.M)
+                    warnings = re.findall(r"^// warning: ([\d:]+): (.*)", program, re.M)
+                    want = "".join(f"<stdin>:{position}: warning: {message}\n" for position, message in warnings)
                     self.assertTrue(prints or error, "the program says neither what it prints nor its error")
                     status, out, err = minic("-", stdin=program)
                     self.assertEqual(out.split(), prints[1].split() if prints else [])
                     if error:
                         kind = (error[1] or "") + "error"
-                        self.assertEqual((status, messages(err)), (3 if error[1] else 1, f"<stdin>:{error[2]}: {kind}: {error[3]}\n"))
+                        self.assertEqual((status, messages(err)), (3 if error[1] else 1, want + f"<stdin>:{error[2]}: {kind}: {error[3]}\n"))
                     else:
-                        self.assertEqual((status, err), (0, ""))
+                        self.assertEqual((status, messages(err)), (0, want))
         self.assertGreater(count, 10)
 
     @unittest.skipUnless(shutil.which("bash"), "needs bash")

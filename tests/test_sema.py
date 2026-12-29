@@ -1,11 +1,11 @@
 import unittest
 
-from minic import SAMPLES, TestCase, minic
+from minic import SAMPLES, TestCase, messages, minic
 
 
 class Sema(TestCase):
     def assert_valid(self, source):
-        status, _, err = minic("--emit=ucode", "-", stdin=source)
+        status, _, err = minic("-w", "--emit=ucode", "-", stdin=source)
         self.assertEqual((status, err), (0, ""), f"source: {source!r}")
 
     def check_cases(self, cases):
@@ -134,6 +134,84 @@ class Sema(TestCase):
         self.assert_errors("int x;", missing)
         self.assert_errors("int main;", missing)
         self.assert_errors("void main(int x) {}", "1:6: 'main' cannot have parameters")
+
+    def assert_warnings(self, source, *warnings):
+        """Checks that a program is accepted with exactly the given "line:column: message" warnings."""
+        status, _, err = minic("--emit=ucode", "-", stdin=source)
+        want = [f"<stdin>:{position}: warning: {message}" for position, message in (w.split(": ", 1) for w in warnings)]
+        self.assertEqual((status, messages(err).splitlines()), (0, want), f"source: {source!r}")
+
+    def test_warnings_about_conditions(self):
+        message = "the condition is an assignment; use '==' to compare, or add parentheses"
+        before = "void main() { int i;\n"
+        self.assert_warnings(before + "if (i = 0) ; while (i = i - 1) ; }", f"2:7: {message}", f"2:23: {message}")
+        for source in ("if ((i = 0)) ;", "while ((i = read())) ;", "if (i == 0) ;", "if (i -= 1) ;", "if (!(i = 0)) ;"):
+            with self.subTest(source):
+                self.assert_warnings(before + source + "}")
+
+    def test_warnings_about_statements_without_effect(self):
+        before = "int f() { return 1; } int a[2];\nvoid main() { int i;\n"
+        message = "this statement has no effect"
+        for source, warning in {
+            "i;": f"3:1: {message}",
+            "1;": f"3:1: {message}",
+            "a;": f"3:1: {message}",
+            "a[i];": f"3:2: {message}",
+            "i + -i;": f"3:3: {message}",
+            "i == 1;": f"3:3: {message}; did you mean '='?",
+            "if (i) ; else i < 1;": f"3:17: {message}",
+        }.items():
+            with self.subTest(source):
+                self.assert_warnings(before + source + "}", warning)
+        self.assert_warnings(before + ";;{} i = 1; i++; --i; i += 1; f(); i && f(); a[f()]; !(i = 2); }")
+
+    def test_warnings_about_unreachable_statements(self):
+        message = "this statement is never reached"
+        for source, warnings in {
+            "return; i = 1; i = 2;": [f"2:9: {message}"],  # only the first one
+            "return; -i++; ": [f"2:10: {message}"],
+            "{ return; } i = 1;": [f"2:13: {message}"],
+            "if (i) return; else return; f();": [f"2:29: {message}"],
+            "while (1) { return; i++; } i = 1;": [f"2:21: {message}", f"2:28: {message}"],
+            "while (forever) ; if (i) ;": [f"2:19: {message}"],
+            "return; { return; i = 1; }": [f"2:19: {message}", f"2:9: {message}"],
+            "return;;": [],
+            "if (i) return; i = 1;": [],
+            "while (i) return; i = 1;": [],
+            "while (never) return; i = 1;": [],
+            "while (0) return; i = 1;": [],
+        }.items():
+            with self.subTest(source):
+                before = "const int forever = 1, never = 0; int i; void f() {} void main() {\n"
+                self.assert_warnings(before + source + "}", *warnings)
+
+    def test_warnings_about_missing_returns(self):
+        warning = "1:5: 'f' can end without a return statement, which makes its result 0"
+        for body, warnings in {
+            "": [warning],
+            "if (n) return 1;": [warning],
+            "while (n) return 1;": [warning],
+            "if (n) return 1; else { n = 1; }": [warning],
+            "return 1;": [],
+            "{ { return 1; } }": [],
+            "if (n) return 1; else { n = 1; return 2; }": [],
+            "if (n) return 1; else if (n) return 2; else return 3;": [],
+            "while (1) if (n--) return 1;": [],
+        }.items():
+            with self.subTest(body):
+                self.assert_warnings(f"int f(int n) {{ {body} }} void main() {{}}", *warnings)
+        self.assert_warnings("int main() {}")
+
+    def test_when_warnings_are_printed(self):
+        source = "void main() { 1; }"
+        status, out, err = minic("-w", "--emit=ucode", "-", stdin=source)
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(minic("--emit=ucode", "-", stdin=source)[1], out)
+        # An error is more important than what it leads to.
+        self.assertNotIn("warning", minic("-", stdin="void main() { x; 1; }")[2])
+        _, _, err = minic("--emit=ucode", "-", stdin="void main() {" + "1;" * 100 + "}")
+        self.assertEqual(len(messages(err).splitlines()), 21)
+        self.assertEqual(err.splitlines()[-1], "<stdin>: too many warnings")
 
     def test_order_and_scopes(self):
         self.assert_valid("void main() { f(1); } int f(int x) { if (x) return g(); return 0; } int g() { return f(0); }")

@@ -128,7 +128,7 @@ void main()
 
 A function returns an `int`, or nothing if it is declared as `void`. Parameters are integers or arrays. A parameter is a variable of the function, so changing it does not affect the caller.
 
-If a function that returns an `int` ends without a `return` statement, its result is 0.
+If a function that returns an `int` ends without a `return` statement, its result is 0. The compiler warns about it.
 
 ```c
 int find(int a[], int length, int wanted)
@@ -148,6 +148,7 @@ void main()
     write(find(a, 3, 9));
 }
 // prints 1 0
+// warning: 1:5: 'find' can end without a return statement, which makes its result 0
 ```
 
 Two functions are built in. A program can declare other things with these names.
@@ -213,6 +214,30 @@ void main()
     write(a[0]);
 }
 // prints 1 5
+```
+
+## Warnings
+
+The compiler warns about code that is allowed, but probably a mistake. The program runs nevertheless. The option `-w` turns warnings off.
+
+| Warning about | Example |
+|---|---|
+| An assignment as a condition | `if (i = 0)`. If it is meant, write `if ((i = 0))`. |
+| A statement without effect | `i == 3;` |
+| A statement that is never reached | Anything after `return;` or `while (1) ...` in the same block |
+| A function that returns an `int` but can end without a `return` statement | `int sign(int n) { if (n < 0) return -1; }` |
+
+```c
+void main()
+{
+    int i = 2;
+    if (i = 0) write(1);
+    i == 3;
+    write(i);
+}
+// prints 0
+// warning: 4:11: the condition is an assignment; use '==' to compare, or add parentheses
+// warning: 5:7: this statement has no effect; did you mean '='?
 ```
 
 ## Differences from C

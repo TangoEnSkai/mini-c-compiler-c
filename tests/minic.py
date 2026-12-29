@@ -29,7 +29,7 @@ class TestCase(unittest.TestCase):
 
     def assert_errors(self, source, *errors, args=()):
         """Checks that compiling fails with exactly the given "line:column: message" errors."""
-        status, _, err = minic(*args, "-", stdin=source)
+        status, _, err = minic("-w", *args, "-", stdin=source)
         want = []
         for error in errors:
             position, message = error.split(": ", 1)
