@@ -3,6 +3,7 @@
 #ifndef UCODE_H
 #define UCODE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -46,6 +47,7 @@ typedef struct {
 typedef struct {
     const char *name;
     int entry; /* number of its first instruction */
+    bool has_result;
 } Function;
 
 typedef struct {

@@ -4,9 +4,10 @@
  * usage: fuzz SECONDS SEED FILE...
  *
  * It fails if a stage crashes, hangs or triggers a sanitizer, if the generated
- * code does not keep the stack balanced, or if running it uses memory in a way
- * that only a mistake in the code generator can explain. The program that caused
- * the failure is written to fuzz-failure.mc. It reads the numbers in program_input.
+ * code does not keep the stack balanced, if running it uses memory in a way that
+ * only a mistake in the code generator can explain, or if optimized code behaves
+ * differently. The program that caused the failure is written to fuzz-failure.mc.
+ * It reads the numbers in program_input.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -21,6 +22,7 @@
 #include <unistd.h>
 
 #include "../src/codegen.h"
+#include "../src/optimize.h"
 #include "../src/parser.h"
 #include "../src/scanner.h"
 #include "../src/sema.h"
@@ -86,7 +88,7 @@ const char *__ubsan_default_options(void) { return "abort_on_error=1:print_stack
 
 /* Returns by how many words an instruction changes the height of the stack, and
  * stores how many it needs. */
-static int stack_effect(const Instruction *i, const Function *functions, const Program *p, int *needs)
+static int stack_effect(const Instruction *i, const Program *p, int *needs)
 {
     switch (i->op) {
     case OP_LDC: case OP_LOD: case OP_LDA: case OP_READ:
@@ -110,14 +112,9 @@ static int stack_effect(const Instruction *i, const Function *functions, const P
     case OP_UJP: case OP_RET: case OP_BGN: case OP_END: case OP_PROC:
         *needs = 0;
         return 0;
-    case OP_CALL: {
-        int entry = functions[i->a].entry;
-        *needs = p->code[entry].a;
-        for (int k = entry; k < p->count && (k == entry || p->code[k].op != OP_PROC); k++)
-            if (p->code[k].op == OP_RETV)
-                return 1 - *needs;
-        return -*needs;
-    }
+    case OP_CALL:
+        *needs = p->code[p->functions[i->a].entry].a;
+        return p->functions[i->a].has_result - *needs;
     default: /* stk and the binary operators */
         *needs = 2;
         return -1;
@@ -154,7 +151,7 @@ static void check_code(const Program *p)
             check(0 <= instruction->b && instruction->b < words, "a variable lies outside of its block");
         }
         int needs;
-        int effect = stack_effect(instruction, p->functions, p, &needs);
+        int effect = stack_effect(instruction, p, &needs);
         check(height >= needs, "an instruction takes more than there is on the stack");
         height += effect;
         if (instruction->op == OP_UJP || instruction->op == OP_TJP || instruction->op == OP_FJP) {
@@ -181,6 +178,56 @@ static FILE *null_output;
  * numbers. The last one is too large, which is an error. */
 static char program_input[] = "5 3 -1 4 1 -5 0 2 +7\t10\n100 -2147483648 2147483647 1 0 2147483648";
 
+typedef struct {
+    RunResult result;
+    char *output, *errors;
+} Outcome;
+
+/* Checks and runs a program. */
+static Outcome run_code(const Program *program, const Source *source)
+{
+    check_code(program);
+    print_program(null_output, program);
+
+    Outcome outcome;
+    size_t length, errors_length;
+    FILE *in = fmemopen(program_input, sizeof program_input - 1, "r");
+    FILE *out = open_memstream(&outcome.output, &length);
+    FILE *errors = open_memstream(&outcome.errors, &errors_length);
+    check(in && out && errors, "cannot open a file");
+    outcome.result = run_program(
+        program, &(RunOptions){.in = in, .out = out, .errors = errors, .source = *source, .max_jumps = MAX_JUMPS});
+    fclose(in);
+    fclose(out);
+    fclose(errors);
+    check(!strstr(outcome.errors, "internal error"), outcome.errors);
+    return outcome;
+}
+
+static void free_outcome(Outcome *outcome)
+{
+    free(outcome->output);
+    free(outcome->errors);
+}
+
+/* Checks that optimizing a program does not change what it does. Two things may
+ * differ: the optimized program needs fewer jumps, and less memory. */
+static void check_optimizer(Program *program, const Source *source)
+{
+    Outcome before = run_code(program, source);
+    int count = program->count;
+    optimize(program);
+    check(program->count <= count, "the optimizer made the program longer");
+    Outcome after = run_code(program, source);
+    if (before.result != RUN_STOPPED && !strstr(before.errors, "stack overflow")) {
+        check(before.result == after.result, "the optimized program ends differently");
+        check(strcmp(before.output, after.output) == 0, "the optimized program prints something else");
+        check(strcmp(before.errors, after.errors) == 0, "the optimized program has another error");
+    }
+    free_outcome(&before);
+    free_outcome(&after);
+}
+
 /* Puts the current input through all stages. Returns whether it is valid. */
 static bool run_input(void)
 {
@@ -199,20 +246,7 @@ static bool run_input(void)
         print_tree(null_output, tree);
     if (valid) {
         Program program = generate_code(tree, &info);
-        check_code(&program);
-        print_program(null_output, &program);
-
-        char *errors;
-        size_t length;
-        FILE *in = fmemopen(program_input, sizeof program_input - 1, "r");
-        FILE *error_output = open_memstream(&errors, &length);
-        check(in && error_output, "cannot open a file");
-        run_program(&program, &(RunOptions){.in = in, .out = null_output, .errors = error_output, .source = source,
-                                            .max_jumps = MAX_JUMPS});
-        fclose(in);
-        fclose(error_output);
-        check(!strstr(errors, "internal error"), errors);
-        free(errors);
+        check_optimizer(&program, &source);
         program_free(&program);
     }
     arena_free(&arena);

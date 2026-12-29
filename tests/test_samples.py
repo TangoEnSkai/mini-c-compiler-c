@@ -253,9 +253,11 @@ CASES = {
 
 
 class Samples(TestCase):
+    options = []
+
     def output(self, name, arguments=()):
         [sample] = [s for s in SAMPLES if s.stem == name]
-        status, out, err = minic(sample, stdin=" ".join(map(str, arguments)))
+        status, out, err = minic(*self.options, sample, stdin=" ".join(map(str, arguments)))
         self.assertEqual((status, err), (0, ""))
         return [int(line) for line in out.splitlines()]
 
@@ -283,6 +285,10 @@ class Samples(TestCase):
 
     def test_every_sample_is_tested(self):
         self.assertEqual(sorted([*CASES, "sudoku"]), [sample.stem for sample in SAMPLES])
+
+
+class SamplesOptimized(Samples):
+    options = ["-O"]
 
 
 if __name__ == "__main__":

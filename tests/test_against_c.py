@@ -102,9 +102,10 @@ class AgainstC(TestCase):
                 c.write_text(PRELUDE + program)
                 subprocess.run([CC, "-w", "-O0", "-fwrapv", "-o", binary, c], check=True, timeout=60)
                 want = subprocess.run([binary], capture_output=True, check=True, timeout=60).stdout.decode()
+                self.assertGreater(len(want.splitlines()), 5 * FUNCTIONS)
                 status, out, err = minic("-w", source)
                 self.assertEqual((status, err), (0, ""))
-                self.assertGreater(len(want.splitlines()), 5 * FUNCTIONS)
+                self.assertEqual(minic("-w", "-O", source), (0, out, ""), "-O changes what the program does")
                 if out != want:
                     lines = zip(want.splitlines(), out.splitlines())
                     line = next((i for i, (a, b) in enumerate(lines, 1) if a != b), "the end")
