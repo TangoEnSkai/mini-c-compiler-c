@@ -258,6 +258,8 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
             break;
         case OP_WRITE:
             fprintf(options->out, "%d\n", (int)pop(m));
+            if (ferror(options->out)) /* nobody would see what else the program does */
+                return RUN_NO_OUTPUT;
             break;
         default:
             y = pop(m);

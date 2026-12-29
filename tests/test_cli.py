@@ -69,6 +69,17 @@ class CommandLine(TestCase):
             self.assertEqual(minic("-o", path, "-", stdin="void main() { write(1); write(1 / 0); }")[0], 3)
             self.assertEqual(path.read_text(), "1\n")
 
+    def test_failing_output_ends_the_program(self):
+        """The output is buffered, so it takes a while until writing fails."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "t.mc"
+            for body in ("while (1) write(1);", "write(1);"):
+                path.write_text(f"void main() {{ {body} }}")
+                with self.subTest(body), open(os.devnull, "rb") as read_only:
+                    p = subprocess.run([MINIC, path], stdout=read_only, stderr=subprocess.PIPE, timeout=20)
+                    self.assertEqual(p.returncode, 2)
+                    self.assertRegex(p.stderr.decode(), r"^minic: standard output: .+\n$")
+
     def test_output_is_the_input(self):
         source = "void main() { write(1); }"
         with tempfile.TemporaryDirectory() as tmp:
