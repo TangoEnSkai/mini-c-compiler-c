@@ -97,12 +97,15 @@ flowchart TD
         parser["Parser<br/>parser.c"]
         sema["Semantic analysis<br/>sema.c"]
         codegen["Code generator<br/>codegen.c"]
+        optimizer["Optimizer<br/>optimize.c"]
         vm["Virtual machine<br/>vm.c"]
 
         scanner -->|tokens| parser
         parser -->|syntax tree| sema
         sema -->|"tree with symbols"| codegen
         codegen -->|U-code| vm
+        codegen -->|"U-code, with -O"| optimizer
+        optimizer -->|shorter U-code| vm
     end
 
     vm <--> io(["program input and output"])
@@ -124,6 +127,7 @@ flowchart TD
 | Parser | [parser.c](src/parser.c) | Recognizes the grammar with an LALR(1) table and builds the syntax tree | `rules`, `ast` |
 | Semantic analysis | [sema.c](src/sema.c) | Finds the declaration of every name and checks types, calls and assignments | |
 | Code generator | [codegen.c](src/codegen.c) | Translates the tree to U-code | `ucode` |
+| Optimizer | [optimize.c](src/optimize.c) | With the option `-O`, makes the U-code [shorter](docs/optimizer.md) | `ucode` with `-O` |
 | Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack | |
 
 `--emit` prints what a stage produces. Take this line:
@@ -171,14 +175,14 @@ The parser contains no knowledge about Mini-C. Its table is generated from [gram
 | `make test` | All tests, including the programs and commands in this documentation |
 | `SEED=5 PROGRAMS=10 make test` | The same, with other random programs for the comparison with C |
 | `make coverage` | All tests, and how much of the source they cover. Fails below 90% of the lines or branches. Needs clang. |
-| `make fuzz SECONDS=60 SEED=1` | Random changes of the sample programs, with checks of the generated code |
+| `make fuzz SECONDS=60 SEED=1` | Random changes of the sample programs, with checks of the generated and the optimized code |
 | `make test BUILD=build/san BIN=build/san/minic SANITIZE=address,undefined` | The tests with sanitizers |
 
 Three tests go beyond examples:
 
 - The generated table is compared entry by entry with the table of numbers that this project started with ([test_grammar.py](tests/test_grammar.py)).
 - Random programs have to print the same numbers as when a C compiler translates them ([test_against_c.py](tests/test_against_c.py)).
-- The fuzzer checks that the generated code keeps the stack balanced on every path ([fuzz.c](tests/fuzz.c)).
+- The fuzzer checks that the generated code keeps the stack balanced on every path, and that optimized programs do the same as before ([fuzz.c](tests/fuzz.c)).
 
 ## More
 
