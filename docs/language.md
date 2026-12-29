@@ -79,6 +79,7 @@ void main()
     write(x);
 }
 // prints 3 2
+// warning: 1:5: the variable 'x' is never used
 ```
 
 An initial value is stored each time the declaration is reached. A local variable without one is set to 0 only when the function is called, so inside a loop it keeps its value:
@@ -225,6 +226,8 @@ The compiler warns about code that is allowed, but probably a mistake. The progr
 | An assignment as a condition | `if (i = 0)`. If it is meant, write `if ((i = 0))`. |
 | A statement without effect | `i == 3;` |
 | A statement that is never reached | Anything after `return;` or `while (1) ...` in the same block |
+| A variable, constant, parameter or function that is never used | `int f(int n) { return 1; }`. Assigning to a variable is a use, but a function that calls itself is not. |
+| A body that is only a `;` | `if (i == 0);`. If it is meant, write `{}`. A loop such as `while (read() > 0);`, whose condition does something, is fine. |
 | A function that returns an `int` but can end without a `return` statement | `int sign(int n) { if (n < 0) return -1; }` |
 
 ```c
