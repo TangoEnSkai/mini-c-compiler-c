@@ -1,4 +1,4 @@
-/* The optimizer: makes U-code shorter. */
+/* The optimizer: makes U-code shorter, and leaves out what is never reached. */
 #ifndef OPTIMIZE_H
 #define OPTIMIZE_H
 

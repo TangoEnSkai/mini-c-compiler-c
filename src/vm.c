@@ -121,6 +121,13 @@ static void print_calls(const Machine *m, const Program *program, const RunOptio
     }
 }
 
+/* Counts a jump, if there is a limit. Every endless loop or recursion contains a
+ * call or a jump backwards. Returns false at the limit. */
+static bool may_jump(const RunOptions *options, int64_t *jumps, int from, int to)
+{
+    return !options->max_jumps || to >= from || ++*jumps <= options->max_jumps;
+}
+
 static RunResult execute(Machine *m, const Program *program, const RunOptions *options)
 {
     int next = 0;
@@ -204,16 +211,15 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
         case OP_NOT:
             push(m, calculate_unary(i->op, pop(m)));
             break;
-        case OP_UJP: /* every loop contains one of these */
-            if (options->max_jumps && ++jumps > options->max_jumps)
+        case OP_TJP:
+        case OP_FJP:
+            if ((pop(m) != 0) != (i->op == OP_TJP))
+                break;
+            /* fall through */
+        case OP_UJP:
+            if (!may_jump(options, &jumps, next, i->a))
                 return RUN_STOPPED;
             next = i->a;
-            break;
-        case OP_TJP:
-            next = pop(m) ? i->a : next;
-            break;
-        case OP_FJP:
-            next = pop(m) ? next : i->a;
             break;
         case OP_READ:
             push(m, read_number(m, options->in));

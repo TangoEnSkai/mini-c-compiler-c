@@ -50,7 +50,7 @@ $(BUILD)/fuzz: tests/fuzz.c $(OBJECTS) $(FLAGS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/fuzz.c $(filter-out $(BUILD)/main.o,$(OBJECTS))
 
 fuzz: $(BUILD)/fuzz
-	$(BUILD)/fuzz $(SECONDS) $(SEED) samples/*.mc
+	$(BUILD)/fuzz $(SECONDS) $(SEED) samples/*.mc tests/seed.mc
 
 # The tests start the compiler many times; %4m merges the counts of all runs.
 COVERAGE := $(BUILD)/coverage
