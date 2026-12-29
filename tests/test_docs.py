@@ -74,6 +74,15 @@ class Documentation(TestCase):
                         headings = re.findall(r"^#+ (.*)", linked.read_text(), re.M)
                         self.assertIn(anchor, [h.lower().replace(" ", "-") for h in headings])
 
+    def test_index(self):
+        """docs/README.md links to every document below docs."""
+        index = ROOT / "docs" / "README.md"
+        targets = re.findall(r"\]\(([^)#]+)", index.read_text())
+        linked = {(index.parent / target).resolve() for target in targets}
+        for path in sorted((ROOT / "docs").rglob("*.md")):
+            with self.subTest(path.name):
+                self.assertTrue(path == index or path in linked, f"{path} is missing in docs/README.md")
+
 
 if __name__ == "__main__":
     unittest.main()
