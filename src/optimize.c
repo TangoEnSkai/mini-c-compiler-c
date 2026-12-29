@@ -229,8 +229,141 @@ static bool simplify_sequences(Program *p)
     return p->count != count;
 }
 
+/* ---- Jumps ---- */
+
+/* Replaces jumps to jumps, and jumps to a return. Returns whether anything
+ * changed. */
+static bool shorten_jumps(Program *p)
+{
+    enum { MAX_STEPS = 100 }; /* an endless loop can consist of jumps only */
+    bool changed = false;
+    for (int i = 0; i < p->count; i++) {
+        Instruction *jump = &p->code[i];
+        if (!is_jump(jump->op))
+            continue;
+        int target = jump->a, steps = 0;
+        while (p->code[target].op == OP_UJP && steps < MAX_STEPS) {
+            target = p->code[target].a;
+            steps++;
+        }
+        if (steps == MAX_STEPS)
+            continue;
+        changed |= target != jump->a;
+        jump->a = target;
+        if (jump->op == OP_UJP && (p->code[target].op == OP_RET || p->code[target].op == OP_RETV)) {
+            *jump = p->code[target];
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+/* ---- Removing code ---- */
+
+/* Marks all instructions that can be reached from the start of the program. */
+static void find_reached(const Program *p, bool *is_reached)
+{
+    int *waiting = xrealloc(NULL, ((size_t)p->count + 1) * sizeof *waiting), count = 0;
+    waiting[count++] = 0;
+    is_reached[0] = true;
+    while (count > 0) {
+        int i = waiting[--count];
+        const Instruction *instruction = &p->code[i];
+        Opcode op = instruction->op;
+        int next[2], next_count = 0;
+        if (is_jump(op))
+            next[next_count++] = instruction->a;
+        else if (op == OP_CALL)
+            next[next_count++] = p->functions[instruction->a].entry;
+        if (op != OP_UJP && op != OP_RET && op != OP_RETV && op != OP_END)
+            next[next_count++] = i + 1;
+        while (next_count > 0) {
+            int n = next[--next_count];
+            if (!is_reached[n]) {
+                is_reached[n] = true;
+                waiting[count++] = n;
+            }
+        }
+    }
+    free(waiting);
+}
+
+/* Removes the functions whose code is removed, and numbers the others again. */
+static void remove_functions(Program *p, const bool *is_kept)
+{
+    int *numbers = xrealloc(NULL, (size_t)p->function_count * sizeof *numbers), count = 0;
+    for (int i = 0; i < p->function_count; i++) {
+        numbers[i] = count;
+        if (is_kept[p->functions[i].entry])
+            p->functions[count++] = p->functions[i];
+    }
+    p->function_count = count;
+    for (int i = 0; i < p->count; i++)
+        if (is_kept[i] && p->code[i].op == OP_CALL)
+            p->code[i].a = numbers[p->code[i].a];
+    free(numbers);
+}
+
+/* Removes code that is never reached, jumps to the next instruction, and returns
+ * in front of a return. Returns whether anything changed. */
+static bool remove_code(Program *p)
+{
+    bool *is_kept = xrealloc(NULL, (size_t)p->count * sizeof *is_kept);
+    int *moved_to = xrealloc(NULL, ((size_t)p->count + 1) * sizeof *moved_to);
+    for (int i = 0; i < p->count; i++)
+        is_kept[i] = false;
+    find_reached(p, is_kept);
+
+    /* From the end, because it matters what is left between a jump and its target.
+     * Until the new places are known, moved_to counts from the end. */
+    bool changed = false;
+    int kept = 0;
+    Opcode next = OP_END; /* the instruction behind, of those that are kept */
+    moved_to[p->count] = 0;
+    for (int i = p->count - 1; i >= 0; i--) {
+        Instruction *instruction = &p->code[i];
+        if (is_kept[i] && is_jump(instruction->op) && instruction->a > i && moved_to[instruction->a] == kept) {
+            changed = true;
+            if (instruction->op == OP_UJP)
+                is_kept[i] = false;
+            else
+                instruction->op = OP_POP; /* the condition */
+        }
+        if ((instruction->op == OP_RET || instruction->op == OP_RETV) && next == instruction->op)
+            is_kept[i] = false;
+        if (is_kept[i])
+            next = instruction->op;
+        kept += is_kept[i];
+        moved_to[i] = kept;
+    }
+    changed |= kept != p->count;
+
+    remove_functions(p, is_kept);
+    for (int i = 0; i < p->function_count; i++)
+        p->functions[i].entry = kept - moved_to[p->functions[i].entry];
+    int count = 0;
+    for (int i = 0; i < p->count; i++) {
+        if (!is_kept[i])
+            continue;
+        p->code[count] = p->code[i];
+        if (is_jump(p->code[count].op))
+            p->code[count].a = kept - moved_to[p->code[count].a];
+        else if (p->code[count].op == OP_POP)
+            p->code[count].a = 0;
+        count++;
+    }
+    p->count = count;
+    free(is_kept);
+    free(moved_to);
+    return changed;
+}
+
 void optimize(Program *program)
 {
-    while (simplify_sequences(program))
-        ;
+    bool changed;
+    do {
+        changed = simplify_sequences(program);
+        changed |= shorten_jumps(program);
+        changed |= remove_code(program);
+    } while (changed);
 }
