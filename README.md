@@ -88,18 +88,43 @@ The exit status is 0 for success, 1 for an error in the program, 2 for wrong usa
 
 ## How it works
 
-```text
-program.mc ─► scanner ─► parser ─► semantic analysis ─► code generator ─► virtual machine
-              tokens     tree      meaning of names     U-code            output
+```mermaid
+flowchart TD
+    src(["program.mc"]) --> scanner
+
+    subgraph minic["minic"]
+        scanner["Scanner<br/>scanner.c"]
+        parser["Parser<br/>parser.c"]
+        sema["Semantic analysis<br/>sema.c"]
+        codegen["Code generator<br/>codegen.c"]
+        vm["Virtual machine<br/>vm.c"]
+
+        scanner -->|tokens| parser
+        parser -->|syntax tree| sema
+        sema -->|"tree with symbols"| codegen
+        codegen -->|U-code| vm
+    end
+
+    vm <--> io(["program input and output"])
+
+    subgraph dev["make grammar, only after a grammar change"]
+        gr(["grammar/minic.gr"]) --> gentable["tools/gentable.py"]
+        gentable --> tables["grammar.c, grammar.h<br/>checked in"]
+    end
+
+    tables -.->|"LALR(1) table"| parser
+
+    scanner & parser & sema -.-> cerr["compile errors<br/>exit status 1"]
+    vm -.-> rerr["runtime errors<br/>exit status 3"]
 ```
 
-| Stage | Source | What it does |
-|---|---|---|
-| Scanner | [scanner.c](src/scanner.c) | Splits the text into tokens |
-| Parser | [parser.c](src/parser.c) | Recognizes the grammar with an LALR(1) table and builds the syntax tree |
-| Semantic analysis | [sema.c](src/sema.c) | Finds the declaration of every name and checks types, calls and assignments |
-| Code generator | [codegen.c](src/codegen.c) | Translates the tree to U-code |
-| Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack |
+| Stage | Source | What it does | `--emit` |
+|---|---|---|---|
+| Scanner | [scanner.c](src/scanner.c) | Splits the text into tokens | `tokens` |
+| Parser | [parser.c](src/parser.c) | Recognizes the grammar with an LALR(1) table and builds the syntax tree | `rules`, `ast` |
+| Semantic analysis | [sema.c](src/sema.c) | Finds the declaration of every name and checks types, calls and assignments | |
+| Code generator | [codegen.c](src/codegen.c) | Translates the tree to U-code | `ucode` |
+| Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack | |
 
 `--emit` prints what a stage produces. Take this line:
 
