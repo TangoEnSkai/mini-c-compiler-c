@@ -104,6 +104,7 @@ An array has a fixed length, and its elements are numbered from 0. An index outs
 int a[3];
 void main() { a[2] = 7; write(a[2]); a[3] = 1; }
 // prints 7
+// warning: 2:39: index 3 is outside of the array, which has the length 3
 // runtime error: 2:39: index 3 is outside of the array, which has the length 3
 ```
 
@@ -227,6 +228,7 @@ The compiler warns about code that is allowed, but probably a mistake. The progr
 | A statement without effect | `i == 3;` |
 | A statement that is never reached | Anything after `return;` or `while (1) ...` in the same block |
 | A variable, constant, parameter or function that is never used | `int f(int n) { return 1; }`. Assigning to a variable is a use, but a function that calls itself is not. |
+| An error that is certain, if the program gets there | `n / 0`, or `a[3]` if `a` has the length 3. The compiler calculates with numbers, constants, `+`, `-` and `*`. |
 | A body that is only a `;` | `if (i == 0);`. If it is meant, write `{}`. A loop such as `while (read() > 0);`, whose condition does something, is fine. |
 | A function that returns an `int` but can end without a `return` statement | `int sign(int n) { if (n < 0) return -1; }` |
 
