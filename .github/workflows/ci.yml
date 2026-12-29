@@ -8,8 +8,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request replaces the run before it. Every commit on master
+# has a group of its own, so that it is always tested.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -17,24 +19,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {os: ubuntu-latest, cc: gcc}
-          - {os: ubuntu-latest, cc: clang}
-          - {os: macos-latest, cc: clang}
-    runs-on: ${{ matrix.os }}
+        cc: [gcc, clang]
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make CC=${{ matrix.cc }} WERROR=1
-      - run: make test CC=${{ matrix.cc }} WERROR=1
+      # New random programs for every run. The log shows the seed, so that a failure can be repeated.
+      - run: SEED=${{ github.run_id }} PROGRAMS=10 make test CC=${{ matrix.cc }} WERROR=1
 
   sanitizers:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make test CC=clang WERROR=1 SANITIZE=address,undefined
       # A new seed for every run. The log shows it, so that a failure can be repeated.
       - run: make fuzz CC=clang WERROR=1 SANITIZE=address,undefined SECONDS=60 SEED=${{ github.run_id }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: fuzz-failure

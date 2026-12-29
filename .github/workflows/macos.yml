@@ -1,0 +1,18 @@
+name: macOS
+
+# Apart from the other tests, because macOS runners are sometimes not available for hours.
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make WERROR=1
+      - run: SEED=${{ github.run_id }} PROGRAMS=10 make test WERROR=1
