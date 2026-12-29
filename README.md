@@ -170,6 +170,7 @@ The parser contains no knowledge about Mini-C. Its table is generated from [gram
 |---|---|
 | `make test` | All tests, including the programs and commands in this documentation |
 | `SEED=5 PROGRAMS=10 make test` | The same, with other random programs for the comparison with C |
+| `make coverage` | All tests, and how much of the source they cover. Fails below 90% of the lines or branches. Needs clang. |
 | `make fuzz SECONDS=60 SEED=1` | Random changes of the sample programs, with checks of the generated code |
 | `make test BUILD=build/san BIN=build/san/minic SANITIZE=address,undefined` | The tests with sanitizers |
 
