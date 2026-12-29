@@ -6,7 +6,7 @@
  * It fails if a stage crashes, hangs or triggers a sanitizer, if the generated
  * code does not keep the stack balanced, or if running it uses memory in a way
  * that only a mistake in the code generator can explain. The program that caused
- * the failure is written to fuzz-failure.mc.
+ * the failure is written to fuzz-failure.mc. It reads the numbers in program_input.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -176,6 +176,11 @@ static void check_code(const Program *p)
 
 static FILE *null_output;
 
+/* What every program reads. It is always the same, so that the program alone is
+ * enough to repeat a failure. The first numbers make samples/sort.mc sort five
+ * numbers. The last one is too large, which is an error. */
+static char program_input[] = "5 3 -1 4 1 -5 0 2 +7\t10\n100 -2147483648 2147483647 1 0 2147483648";
+
 /* Puts the current input through all stages. Returns whether it is valid. */
 static bool run_input(void)
 {
@@ -199,7 +204,8 @@ static bool run_input(void)
 
         char *errors;
         size_t length;
-        FILE *in = fopen("/dev/null", "r"), *error_output = open_memstream(&errors, &length);
+        FILE *in = fmemopen(program_input, sizeof program_input - 1, "r");
+        FILE *error_output = open_memstream(&errors, &length);
         check(in && error_output, "cannot open a file");
         run_program(&program, &(RunOptions){.in = in, .out = null_output, .errors = error_output, .source = source,
                                             .max_jumps = MAX_JUMPS});
@@ -257,7 +263,8 @@ static void mutate(void)
 {
     static const char *const numbers[] = {"0", "1", "2147483647", "2147483648", "0x7fffffff", "08", "1000000", "3"};
     static const char *const snippets[] = {"{", "}", "(", ")", ";", "/*", "*/", "//", "\n", "int x;", "int a[3];",
-                                           "return x;", "write(x);", "else ;", "if (x)", "while (x--)", "f(x)", "a[x]"};
+                                           "return x;", "write(x);", "else ;", "if (x)", "while (x--)", "f(x)", "a[x]",
+                                           "read()", "x = read();"};
     char text[256];
     size_t at, length = 0, start;
     const Input *other = &corpus[below(corpus_count)];

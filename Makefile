@@ -25,18 +25,28 @@ override CFLAGS += -fsanitize=$(SANITIZE) -fno-sanitize-recover=all -fno-omit-fr
 endif
 
 OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(wildcard src/*.c))
+FLAGS   := $(BUILD)/flags
 
-$(BIN): $(OBJECTS)
+$(BIN): $(OBJECTS) $(FLAGS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJECTS)
 
-$(BUILD)/%.o: src/%.c Makefile
+$(BUILD)/%.o: src/%.c Makefile $(FLAGS)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -MMD -MP -c -o $@ $<
+
+# This file changes when the compiler or its flags do, so that everything is built
+# again. Otherwise, a build with SANITIZE would reuse objects without it. Old versions
+# of make compare times in seconds, so the file must not be as old as the last objects.
+$(FLAGS): FORCE
+	@mkdir -p $(@D)
+	@flags='$(CC) $(CFLAGS) $(LDFLAGS)'; \
+	if [ ! -e $@ ]; then echo "$$flags" > $@; \
+	elif [ "$$flags" != "$$(cat $@)" ]; then sleep 1; echo "$$flags" > $@; fi
 
 test: $(BIN)
 	MINIC=$(abspath $(BIN)) python3 -m unittest discover -s tests
 
-$(BUILD)/fuzz: tests/fuzz.c $(OBJECTS)
+$(BUILD)/fuzz: tests/fuzz.c $(OBJECTS) $(FLAGS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ tests/fuzz.c $(filter-out $(BUILD)/main.o,$(OBJECTS))
 
 fuzz: $(BUILD)/fuzz
@@ -64,5 +74,5 @@ clean:
 
 -include $(OBJECTS:.o=.d)
 
-.PHONY: test coverage fuzz grammar clean
+.PHONY: test coverage fuzz grammar clean FORCE
 .DELETE_ON_ERROR:
