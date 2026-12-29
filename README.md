@@ -187,3 +187,7 @@ Three tests go beyond examples:
 - [U-code reference](docs/ucode.md)
 - [Design decisions](docs/decisions)
 - [Notes on compiler theory](notes)
+
+## License
+
+[MIT](LICENSE)
