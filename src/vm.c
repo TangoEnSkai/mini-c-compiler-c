@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "arithmetic.h"
 #include "util.h"
 
 enum {
@@ -72,39 +73,6 @@ static void reserve(Machine *m, int words)
     }
     memset(m->memory + m->top, 0, (size_t)words * sizeof *m->memory);
     m->top += words;
-}
-
-/* Arithmetic wraps around at 32 bits. In C, that is only defined for unsigned
- * numbers. */
-static int32_t wrap(uint32_t value)
-{
-    int32_t result;
-    memcpy(&result, &value, sizeof result);
-    return result;
-}
-
-static int32_t calculate(Machine *m, Opcode op, int32_t x, int32_t y)
-{
-    switch (op) {
-    case OP_ADD: return wrap((uint32_t)x + (uint32_t)y);
-    case OP_SUB: return wrap((uint32_t)x - (uint32_t)y);
-    case OP_MULT: return wrap((uint32_t)((uint64_t)(uint32_t)x * (uint32_t)y));
-    case OP_DIV:
-    case OP_MOD:
-        if (y == 0) {
-            fail(m, "division by zero");
-            return 0;
-        }
-        if (y == -1) /* INT32_MIN / -1 is undefined in C */
-            return op == OP_DIV ? wrap(0 - (uint32_t)x) : 0;
-        return op == OP_DIV ? x / y : x % y;
-    case OP_EQ: return x == y;
-    case OP_NE: return x != y;
-    case OP_LT: return x < y;
-    case OP_LE: return x <= y;
-    case OP_GT: return x > y;
-    default: return x >= y;
-    }
 }
 
 /* Reads a decimal number, which may follow white space. */
@@ -231,16 +199,10 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
             pop(m);
             break;
         case OP_NEG:
-            push(m, wrap(0 - (uint32_t)pop(m)));
-            break;
         case OP_INC:
-            push(m, wrap((uint32_t)pop(m) + 1));
-            break;
         case OP_DEC:
-            push(m, wrap((uint32_t)pop(m) - 1));
-            break;
         case OP_NOT:
-            push(m, !pop(m));
+            push(m, calculate_unary(i->op, pop(m)));
             break;
         case OP_UJP: /* every loop contains one of these */
             if (options->max_jumps && ++jumps > options->max_jumps)
@@ -264,7 +226,10 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
         default:
             y = pop(m);
             x = pop(m);
-            push(m, calculate(m, i->op, x, y));
+            if (calculate(i->op, x, y, &x))
+                push(m, x);
+            else
+                fail(m, "division by zero");
             break;
         }
         if (m->error[0]) {

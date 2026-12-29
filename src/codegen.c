@@ -345,7 +345,8 @@ static void gen_function(Program *p, const Node *definition)
 {
     const Node *body = definition->son->brother, *name = definition->son->son->brother;
     const Symbol *function = name->symbol;
-    p->functions[function->number] = (Function){.name = function->name, .entry = p->count};
+    p->functions[function->number] = (Function){
+        .name = function->name, .entry = p->count, .has_result = function->type != TYPE_VOID};
     emit(p, name->pos, OP_PROC, function->parameter_words, function->local_words);
     gen_statement(p, body);
     /* The end of the body may be reached without a return statement. */

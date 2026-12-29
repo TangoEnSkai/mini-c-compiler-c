@@ -8,6 +8,8 @@ from minic import TestCase, messages, minic
 
 
 class Run(TestCase):
+    options = ["-w"]
+
     def assert_output(self, source, *numbers, stdin=None):
         self.assertEqual(self.run_program(source, stdin or ""), (0, "".join(f"{n}\n" for n in numbers), ""), source)
 
@@ -16,7 +18,7 @@ class Run(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / "t.mc"
             path.write_text(source)
-            status, out, err = minic("-w", path, stdin=stdin)
+            status, out, err = minic(*self.options, path, stdin=stdin)
         return status, out, messages(err).replace(str(path), "t.mc")
 
     def assert_values(self, cases, before=""):
@@ -242,6 +244,12 @@ class Run(TestCase):
         status, out, err = self.run_program(source)
         self.assertEqual((status, out), (3, ""))
         self.assertRegex(err, r"^t\.mc:1:\d+: runtime error: stack overflow\n")
+
+
+class RunOptimized(Run):
+    """Optimized programs have to do the same."""
+
+    options = ["-w", "-O"]
 
 
 class Listing(TestCase):
