@@ -181,6 +181,7 @@ Three tests go beyond examples:
 
 ## More
 
+- [Index of the documentation](docs/README.md)
 - [Language reference](docs/language.md)
 - [U-code reference](docs/ucode.md)
 - [Design decisions](docs/decisions)
