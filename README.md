@@ -52,13 +52,23 @@ Mistakes are reported with their position, and the compiler continues to find fu
 
 ```console
 $ printf 'const int max = 3;\nvoid main()\n{\n    int a[4]\n    a[0] = 1;\n}\nint f() { retrun 1; }\n' | ./minic -
-<stdin>:5:5: error: unexpected 'a'
+<stdin>:4:13: error: expected ';' after ']'
+    4 |     int a[4]
+      |             ^
 <stdin>:7:18: error: unexpected '1'
+    7 | int f() { retrun 1; }
+      |                  ^
 $ printf 'const int max = 3;\nvoid main()\n{\n    max = 4;\n    write(mix);\n}\n' | ./minic -
 <stdin>:4:5: error: cannot assign to the constant 'max'
+    4 |     max = 4;
+      |     ^
 <stdin>:5:11: error: 'mix' is not declared
+    5 |     write(mix);
+      |           ^
 $ printf 'int a[3];\nvoid main()\n{\n    int i;\n    while (i <= 3) a[i++] = 1;\n}\n' | ./minic -
 <stdin>:5:21: runtime error: index 3 is outside of the array, which has the length 3
+    5 |     while (i <= 3) a[i++] = 1;
+      |                     ^
 ```
 
 The exit status is 0 for success, 1 for an error in the program, 2 for wrong usage or a file that cannot be read or written, and 3 for an error while the program runs.

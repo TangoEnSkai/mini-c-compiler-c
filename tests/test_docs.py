@@ -5,7 +5,7 @@ import shutil
 import subprocess
 import unittest
 
-from minic import MINIC, ROOT, TestCase, minic
+from minic import MINIC, ROOT, TestCase, messages, minic
 
 DOCUMENTS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")), *sorted((ROOT / "notes").rglob("*.md"))]
 
@@ -31,7 +31,7 @@ class Documentation(TestCase):
                     self.assertEqual(out.split(), prints[1].split() if prints else [])
                     if error:
                         kind = (error[1] or "") + "error"
-                        self.assertEqual((status, err), (3 if error[1] else 1, f"<stdin>:{error[2]}: {kind}: {error[3]}\n"))
+                        self.assertEqual((status, messages(err)), (3 if error[1] else 1, f"<stdin>:{error[2]}: {kind}: {error[3]}\n"))
                     else:
                         self.assertEqual((status, err), (0, ""))
         self.assertGreater(count, 10)

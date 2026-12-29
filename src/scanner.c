@@ -1,12 +1,12 @@
 #include "scanner.h"
 
-#include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
 
-void scanner_init(Scanner *s, const char *text, size_t length, Diag *diag, Arena *arena)
+void scanner_init(Scanner *s, Diag *diag, Arena *arena)
 {
-    *s = (Scanner){.next = text, .end = text + length, .pos = {1, 1}, .diag = diag, .arena = arena};
+    const char *text = diag->source.text;
+    *s = (Scanner){.next = text, .end = text + diag->source.length, .pos = {1, 1}, .diag = diag, .arena = arena};
 }
 
 /* Returns the character at the given distance as an unsigned char, or -1 at the
@@ -138,7 +138,11 @@ static size_t match_operator(const Scanner *s, TokenKind *kind)
 static void report_invalid_character(Scanner *s)
 {
     int c = peek(s, 0);
-    if (c == '&' || c == '|') {
+    if (c == '#') {
+        error_at(s->diag, s->pos, "Mini-C has no preprocessor");
+        while (peek(s, 1) != -1 && peek(s, 1) != '\n')
+            advance(s);
+    } else if (c == '&' || c == '|') {
         error_at(s->diag, s->pos, "invalid character '%c'; did you mean '%c%c'?", c, c, c);
     } else if (0x20 < c && c < 0x7f) {
         error_at(s->diag, s->pos, "invalid character '%c'", c);
@@ -169,6 +173,19 @@ Token scan(Scanner *s)
         }
         report_invalid_character(s);
     }
+}
+
+bool is_missing_keyword(const char *name)
+{
+    static const char *const keywords[] = {
+        "auto",   "break",  "case",     "char",   "continue", "default", "do",     "double",  "enum",
+        "extern", "float",  "for",      "goto",   "inline",   "long",    "register", "restrict", "short",
+        "signed", "sizeof", "static",   "struct", "switch",   "typedef", "union",  "unsigned", "volatile",
+    };
+    for (size_t i = 0; i < sizeof keywords / sizeof *keywords; i++)
+        if (strcmp(name, keywords[i]) == 0)
+            return true;
+    return false;
 }
 
 const char *describe_token(Arena *arena, const Token *token)

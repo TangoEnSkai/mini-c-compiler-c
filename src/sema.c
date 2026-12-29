@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "scanner.h"
+
 enum {
     BUCKETS = 4096,
     MAX_WORDS = 1000000 /* of all global variables, and of the variables of one function */
@@ -88,7 +90,8 @@ static Type check_name(Checker *c, Node *node)
 {
     node->symbol = lookup(c, node->name);
     if (!node->symbol) {
-        error_at(c->diag, node->pos, "'%s' is not declared", node->name);
+        error_at(c->diag, node->pos, is_missing_keyword(node->name) ? "Mini-C has no '%s'" : "'%s' is not declared",
+                 node->name);
         node->symbol = declare(c, SYMBOL_ERROR, TYPE_ERROR, node->name, node->pos);
     }
     switch (node->symbol->kind) {
@@ -121,7 +124,8 @@ static Type check_call(Checker *c, Node *node)
     } else {
         function = lookup(c, callee->name);
         if (!function) {
-            error_at(c->diag, callee->pos, "function '%s' is not declared", callee->name);
+            error_at(c->diag, callee->pos,
+                     is_missing_keyword(callee->name) ? "Mini-C has no '%s'" : "function '%s' is not declared", callee->name);
         } else if (function->kind == SYMBOL_VARIABLE || function->kind == SYMBOL_CONSTANT) {
             error_at(c->diag, callee->pos, "'%s' is not a function", callee->name);
             function = NULL;

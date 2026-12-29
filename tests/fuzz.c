@@ -181,9 +181,10 @@ static bool run_input(void)
 {
     alarm(HANG_SECONDS);
     Arena arena = {0};
-    Diag diag = {.file = "fuzz", .out = null_output};
+    Source source = {.file = "fuzz", .text = current.text, .length = current.length};
+    Diag diag = {.source = source, .out = null_output};
     Scanner scanner;
-    scanner_init(&scanner, current.text, current.length, &diag, &arena);
+    scanner_init(&scanner, &diag, &arena);
     Node *tree = parse(&scanner, null_output);
     check((tree != NULL) == (diag.errors == 0), "the parser failed without an error message");
 
@@ -200,7 +201,7 @@ static bool run_input(void)
         size_t length;
         FILE *in = fopen("/dev/null", "r"), *error_output = open_memstream(&errors, &length);
         check(in && error_output, "cannot open a file");
-        run_program(&program, &(RunOptions){.in = in, .out = null_output, .errors = error_output, .file = "fuzz",
+        run_program(&program, &(RunOptions){.in = in, .out = null_output, .errors = error_output, .source = source,
                                             .max_jumps = MAX_JUMPS});
         fclose(in);
         fclose(error_output);
