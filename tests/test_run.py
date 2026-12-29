@@ -4,7 +4,7 @@ import pathlib
 import tempfile
 import unittest
 
-from minic import ROOT, SAMPLES, TestCase, messages, minic
+from minic import TestCase, messages, minic
 
 
 class Run(TestCase):
@@ -27,19 +27,6 @@ class Run(TestCase):
     def assert_runtime_error(self, source, message, stdin="", out=""):
         status, actual_out, err = self.run_program(source, stdin)
         self.assertEqual((status, actual_out, err.splitlines()[:1]), (3, out, [f"t.mc:{message}"]), source)
-
-    def test_samples(self):
-        cases = {
-            "armstrong.mc": ("", "153 370 371 407"),
-            "perfect.mc": ("", "6 28 496"),
-            "queens.mc": ("", "92"),
-            "sort.mc": ("5  30 -4 7 0 30", "-4 0 7 30 30"),
-        }
-        self.assertEqual(sorted(cases), [sample.name for sample in SAMPLES])
-        for name, (numbers, want) in cases.items():
-            with self.subTest(name):
-                status, out, err = minic(ROOT / "samples" / name, stdin=numbers)
-                self.assertEqual((status, out.split(), err), (0, want.split(), ""))
 
     def test_arithmetic(self):
         self.assert_values({

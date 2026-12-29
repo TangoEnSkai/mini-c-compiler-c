@@ -5,9 +5,9 @@ import shutil
 import subprocess
 import unittest
 
-from minic import MINIC, ROOT, TestCase, messages, minic
+from minic import MINIC, ROOT, SAMPLES, TestCase, messages, minic
 
-DOCUMENTS = [ROOT / "README.md", *sorted((ROOT / "docs").rglob("*.md")), *sorted((ROOT / "notes").rglob("*.md"))]
+DOCUMENTS = [ROOT / "README.md", *(path for name in ("docs", "notes", "samples") for path in sorted((ROOT / name).rglob("*.md")))]
 
 
 def blocks(path, language):
@@ -82,6 +82,14 @@ class Documentation(TestCase):
         for path in sorted((ROOT / "docs").rglob("*.md")):
             with self.subTest(path.name):
                 self.assertTrue(path == index or path in linked, f"{path} is missing in docs/README.md")
+
+    def test_samples(self):
+        """samples/README.md links to every sample and shows how to run it."""
+        text = (ROOT / "samples" / "README.md").read_text()
+        for sample in SAMPLES:
+            with self.subTest(sample.name):
+                self.assertIn(f"| [{sample.name}]({sample.name}) |", text)
+                self.assertRegex(text, rf"(?m)^\$ .*\./minic samples/{sample.name}")
 
 
 if __name__ == "__main__":

@@ -182,6 +182,7 @@ Three tests go beyond examples:
 
 ## More
 
+- [Sample programs](samples/README.md), from prime numbers and digits of pi to shortest paths and Sudoku
 - [Index of the documentation](docs/README.md)
 - [Language reference](docs/language.md)
 - [U-code reference](docs/ucode.md)

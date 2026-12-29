@@ -26,5 +26,5 @@ Often needed:
 ## Elsewhere
 
 - [grammar/minic.gr](../grammar/minic.gr): the grammar, with an explanation of its format
-- [samples](../samples): complete programs
+- [samples](../samples/README.md): complete programs, with the mathematics and the algorithms behind them
 - [notes](../notes/README.md): notes on the theory behind compilers in general
