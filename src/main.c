@@ -1,9 +1,12 @@
 /* The command line of the Mini-C compiler. */
+#define _POSIX_C_SOURCE 200809L
+
 #include <errno.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "ast.h"
 #include "codegen.h"
@@ -73,13 +76,16 @@ static bool parse_options(int argc, char **argv, Options *options)
     return options->input != NULL;
 }
 
-/* Reads a whole file. Returns NULL and sets errno on failure. */
-static char *read_file(const char *name, size_t *length)
+/* Reads a whole file, and stores which one it was. Returns NULL and sets errno
+ * on failure. */
+static char *read_file(const char *name, size_t *length, struct stat *identity)
 {
     bool is_stdin = strcmp(name, "-") == 0;
     FILE *file = is_stdin ? stdin : fopen(name, "rb");
     if (!file)
         return NULL;
+    if (fstat(fileno(file), identity) != 0)
+        *identity = (struct stat){0};
     char *text = NULL;
     size_t capacity = 0;
     *length = 0;
@@ -111,40 +117,90 @@ static void print_tokens(FILE *out, Scanner *scanner)
     } while (token.kind != TOK_END);
 }
 
-/* Runs the stages of the compiler up to the requested one. */
-static int compile(const Options *options, const char *text, size_t length, FILE *out)
+/* Tells whether a name stands for the file that was the input. Devices such as
+ * a terminal can be both. */
+static bool is_input(const char *name, const struct stat *input)
 {
-    Arena arena = {0};
-    Diag diag = {.file = strcmp(options->input, "-") == 0 ? "<stdin>" : options->input, .out = stderr};
-    Scanner scanner;
-    scanner_init(&scanner, text, length, &diag, &arena);
-    bool run_failed = false;
-
-    if (options->action == EMIT_TOKENS) {
-        print_tokens(out, &scanner);
-    } else {
-        Node *tree = parse(&scanner, options->action == EMIT_RULES ? out : NULL);
-        ProgramInfo info;
-        if (tree && options->action == EMIT_AST) {
-            print_tree(out, tree);
-        } else if (tree && options->action != EMIT_RULES && check_program(tree, &diag, &arena, &info)) {
-            Program program = generate_code(tree, &info);
-            if (options->action == EMIT_UCODE)
-                print_program(out, &program);
-            else
-                run_failed = run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr,
-                                                                 .file = diag.file}) != RUN_FINISHED;
-            program_free(&program);
-        }
-    }
-    arena_free(&arena);
-    return diag.errors ? EXIT_COMPILE_ERROR : run_failed ? EXIT_RUNTIME_ERROR : EXIT_OK;
+    struct stat output;
+    return stat(name, &output) == 0 && S_ISREG(output.st_mode) && output.st_dev == input->st_dev &&
+           output.st_ino == input->st_ino;
 }
 
-static int fail(const char *name)
+static int fail(const char *name, const char *reason)
 {
-    fprintf(stderr, "minic: %s: %s\n", name, strerror(errno));
+    fprintf(stderr, "minic: %s: %s\n", name, reason);
     return EXIT_USAGE;
+}
+
+/* Opens the output, which empties an existing file. This happens only when there
+ * is something to write: a program with errors leaves the file as it was. */
+static FILE *open_output(const Options *options)
+{
+    FILE *out = options->output ? fopen(options->output, "w") : stdout;
+    if (!out)
+        fail(options->output, strerror(errno));
+    return out;
+}
+
+/* Closes the output and returns the exit status. Without the check, a full disk
+ * would go unnoticed. */
+static int close_output(const Options *options, FILE *out, int status)
+{
+    bool failed = ferror(out) != 0;
+    failed |= fclose(out) != 0;
+    return failed ? fail(options->output ? options->output : "standard output", strerror(errno)) : status;
+}
+
+/* Prints what the first stages do while they are working. */
+static int emit_progress(const Options *options, Scanner *scanner)
+{
+    Diag *diag = scanner->diag;
+    if (options->output) {
+        /* Look for errors first, on a copy, because they show up only on the way. */
+        Scanner copy = *scanner;
+        if (options->action == EMIT_RULES)
+            parse(&copy, NULL);
+        else
+            while (scan(&copy).kind != TOK_END)
+                ;
+        if (diag->errors)
+            return EXIT_COMPILE_ERROR;
+    }
+    FILE *out = open_output(options);
+    if (!out)
+        return EXIT_USAGE;
+    if (options->action == EMIT_RULES)
+        parse(scanner, out);
+    else
+        print_tokens(out, scanner);
+    return close_output(options, out, diag->errors ? EXIT_COMPILE_ERROR : EXIT_OK);
+}
+
+/* Prints the tree or the code, or runs the program. */
+static int emit_result(const Options *options, Scanner *scanner)
+{
+    Diag *diag = scanner->diag;
+    ProgramInfo info;
+    Node *tree = parse(scanner, NULL);
+    if (!tree || (options->action != EMIT_AST && !check_program(tree, diag, scanner->arena, &info)))
+        return EXIT_COMPILE_ERROR;
+    FILE *out = open_output(options);
+    if (!out)
+        return EXIT_USAGE;
+    if (options->action == EMIT_AST) {
+        print_tree(out, tree);
+        return close_output(options, out, EXIT_OK);
+    }
+
+    int status = EXIT_OK;
+    Program program = generate_code(tree, &info);
+    if (options->action == EMIT_UCODE)
+        print_program(out, &program);
+    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .file = diag->file}) !=
+             RUN_FINISHED)
+        status = EXIT_RUNTIME_ERROR;
+    program_free(&program);
+    return close_output(options, out, status);
 }
 
 int main(int argc, char **argv)
@@ -160,22 +216,22 @@ int main(int argc, char **argv)
     }
 
     size_t length;
-    char *text = read_file(options.input, &length);
+    struct stat input;
+    char *text = read_file(options.input, &length, &input);
     if (!text)
-        return fail(options.input);
-
-    FILE *out = options.output ? fopen(options.output, "w") : stdout;
-    if (!out) {
+        return fail(options.input, strerror(errno));
+    if (options.output && is_input(options.output, &input)) {
         free(text);
-        return fail(options.output);
+        return fail(options.output, "is both the input and the output");
     }
-    int status = compile(&options, text, length, out);
-    free(text);
 
-    /* Without this check, a full disk would go unnoticed. */
-    bool failed = ferror(out) != 0;
-    failed |= fclose(out) != 0;
-    if (failed)
-        return fail(options.output ? options.output : "standard output");
+    Arena arena = {0};
+    Diag diag = {.file = strcmp(options.input, "-") == 0 ? "<stdin>" : options.input, .out = stderr};
+    Scanner scanner;
+    scanner_init(&scanner, text, length, &diag, &arena);
+    bool prints_progress = options.action == EMIT_TOKENS || options.action == EMIT_RULES;
+    int status = prints_progress ? emit_progress(&options, &scanner) : emit_result(&options, &scanner);
+    arena_free(&arena);
+    free(text);
     return status;
 }
