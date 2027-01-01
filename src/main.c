@@ -37,10 +37,10 @@ static const struct {
 typedef struct {
     Action action;
     const char *input, *output;
-    bool hides_warnings, optimizes;
+    bool hides_warnings, optimizes, traces;
 } Options;
 
-static const char usage[] = "usage: minic [--emit=STAGE] [-o FILE] [-O] [-w] PROGRAM\n"
+static const char usage[] = "usage: minic [--emit=STAGE | --trace] [-o FILE] [-O] [-w] PROGRAM\n"
                             "\n"
                             "Compiles and runs a Mini-C program. PROGRAM is a file, or - for standard input.\n"
                             "\n"
@@ -48,6 +48,7 @@ static const char usage[] = "usage: minic [--emit=STAGE] [-o FILE] [-O] [-w] PRO
                             "  --emit=rules   print the grammar rules in the order of their reduction\n"
                             "  --emit=ast     print the syntax tree\n"
                             "  --emit=ucode   print the generated code\n"
+                            "  --trace        run the program, and print every instruction to standard error\n"
                             "  -o FILE        write the output to FILE\n"
                             "  -O             optimize the generated code\n"
                             "  -w             do not print warnings\n"
@@ -76,12 +77,14 @@ static bool parse_options(int argc, char **argv, Options *options)
             options->hides_warnings = true;
         else if (strcmp(arg, "-O") == 0)
             options->optimizes = true;
+        else if (strcmp(arg, "--trace") == 0)
+            options->traces = true;
         else if ((arg[0] != '-' || strcmp(arg, "-") == 0) && !options->input)
             options->input = arg;
         else
             return false;
     }
-    return options->input != NULL;
+    return options->input != NULL && !(options->traces && options->action != RUN);
 }
 
 /* Reads a whole file, and stores which one it was. Returns NULL and sets errno
@@ -206,8 +209,11 @@ static int emit_result(const Options *options, Scanner *scanner)
         optimize(&program);
     if (options->action == EMIT_UCODE)
         print_program(out, &program);
-    else if (run_program(&program, &(RunOptions){.in = stdin, .out = out, .errors = stderr, .source = diag->source}) ==
-             RUN_FAILED)
+    else if (run_program(&program, &(RunOptions){.in = stdin,
+                                                 .out = out,
+                                                 .errors = stderr,
+                                                 .trace = options->traces ? stderr : NULL,
+                                                 .source = diag->source}) == RUN_FAILED)
         status = EXIT_RUNTIME_ERROR;
     program_free(&program);
     return close_output(options, out, status);

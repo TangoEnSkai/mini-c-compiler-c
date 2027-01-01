@@ -15,9 +15,7 @@ static const struct {
 #undef X
 };
 
-/* Returns an array with a label number for every instruction that is jumped to,
- * and 0 for all others. Labels are numbered from 1 in the order of the code. */
-static int *number_labels(const Program *program)
+int *number_labels(const Program *program)
 {
     int *labels = xrealloc(NULL, (size_t)program->count * sizeof *labels);
     for (int i = 0; i < program->count; i++)
@@ -32,40 +30,44 @@ static int *number_labels(const Program *program)
     return labels;
 }
 
+int print_instruction(FILE *out, const Program *program, int i, const int *labels)
+{
+    const Instruction *instruction = &program->code[i];
+    const char *name = instructions[instruction->op].name;
+    char label[16] = "";
+    if (labels[i])
+        snprintf(label, sizeof label, "$%d:", labels[i]);
+    int start = fprintf(out, "%-8s", label), width;
+    switch (instructions[instruction->op].operands) {
+    case OPERANDS_ONE:
+        width = fprintf(out, "%-5s %d", name, (int)instruction->a);
+        break;
+    case OPERANDS_TWO:
+        width = fprintf(out, "%-5s %d %d", name, (int)instruction->a, (int)instruction->b);
+        break;
+    case OPERANDS_LABEL:
+        width = fprintf(out, "%-5s $%d", name, labels[instruction->a]);
+        break;
+    case OPERANDS_FUNCTION:
+        width = fprintf(out, "%-5s %s", name, program->functions[instruction->a].name);
+        break;
+    default:
+        width = fprintf(out, "%s", name);
+        break;
+    }
+    if (instruction->name)
+        width += fprintf(out, "%*s; %s", width < 18 ? 18 - width : 1, "", instruction->name);
+    return start + width;
+}
+
 void print_program(FILE *out, const Program *program)
 {
     int *labels = number_labels(program);
     int function = 0; /* functions are in the order of their code */
     for (int i = 0; i < program->count; i++) {
-        const Instruction *instruction = &program->code[i];
-        const char *name = instructions[instruction->op].name;
-        char label[16] = "";
         if (function < program->function_count && program->functions[function].entry == i)
             fprintf(out, "\n%s:\n", program->functions[function++].name);
-        if (labels[i])
-            snprintf(label, sizeof label, "$%d:", labels[i]);
-        fprintf(out, "%-8s", label);
-
-        int width;
-        switch (instructions[instruction->op].operands) {
-        case OPERANDS_ONE:
-            width = fprintf(out, "%-5s %d", name, (int)instruction->a);
-            break;
-        case OPERANDS_TWO:
-            width = fprintf(out, "%-5s %d %d", name, (int)instruction->a, (int)instruction->b);
-            break;
-        case OPERANDS_LABEL:
-            width = fprintf(out, "%-5s $%d", name, labels[instruction->a]);
-            break;
-        case OPERANDS_FUNCTION:
-            width = fprintf(out, "%-5s %s", name, program->functions[instruction->a].name);
-            break;
-        default:
-            width = fprintf(out, "%s", name);
-            break;
-        }
-        if (instruction->name)
-            fprintf(out, "%*s; %s", width < 18 ? 18 - width : 1, "", instruction->name);
+        print_instruction(out, program, i, labels);
         fputc('\n', out);
     }
     free(labels);

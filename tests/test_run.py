@@ -1,10 +1,12 @@
 """Runs programs, from the source to their output."""
 
 import pathlib
+import re
+import subprocess
 import tempfile
 import unittest
 
-from minic import TestCase, messages, minic
+from minic import MINIC, TestCase, messages, minic
 
 
 class Run(TestCase):
@@ -250,6 +252,74 @@ class RunOptimized(Run):
     """Optimized programs have to do the same."""
 
     options = ["-w", "-O"]
+
+
+class Trace(TestCase):
+    def trace(self, source, *args, stdin=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = pathlib.Path(tmp, "t.mc")
+            file.write_text(source)
+            return minic("-w", "--trace", *args, file, stdin=stdin)
+
+    def words(self, source, *args):
+        """Returns the instruction and the words of every step of a program."""
+        steps = re.findall(r"^\d+:\d+ +(?:\$\d+:)? *(\w+).*?(\[.*)$", self.trace(source, *args)[2], re.M)
+        return [f"{name} {words}" for name, words in steps]
+
+    def test_steps(self):
+        source = "int b = 2;\nint f(int x) { return x * b; }\nvoid main() { int a; a = f(b + 1); write(a); }"
+        status, out, err = self.trace(source)
+        self.assertEqual((status, out), (0, "6\n"))
+        self.assertEqual(err, """\
+3:6             bgn   1                   []
+1:9             ldc   2                   [0]
+1:5             str   1 0         ; b     [0] 2
+3:6             call  main                [2]
+3:6             proc  0 1                 [2]
+3:28            lod   1 0         ; b     [0]
+3:32            ldc   1                   [0] 2
+3:30            add                       [0] 2 1
+3:26            call  f                   [0] 3
+2:5             proc  1 0                 [0] 3
+2:23            lod   2 0         ; x     [3]
+2:27            lod   1 0         ; b     [3] 3
+2:25            mult                      [3] 3 2
+2:16            retv                      [3] 6
+3:22            str   2 0         ; a     [0] 6
+3:42            lod   2 0         ; a     [6]
+3:36            write                     [6] 6
+3:6             ret                       [6]
+3:6             end                       [2]
+""")
+
+    def test_labels_are_those_of_the_listing(self):
+        source = "void main() { int i; while (i < 2) i++; }"
+        listing = minic("-w", "--emit=ucode", "-", stdin=source)[1]
+        self.assertIn("$1:     lod   2 0         ; i\n", listing)
+        self.assertEqual(self.trace(source)[2].count("$1:     lod   2 0         ; i     ["), 3)
+
+    def test_many_words_are_shortened(self):
+        self.assertIn("ret [1 0 0 0 0 0 0 0 ...]", self.words("void main() { int a[9]; a[0] = 1; }"))
+        self.assertIn("ret [1 0 0 0 0 0 0 0]", self.words("void main() { int a[8]; a[0] = 1; }"))
+        steps = self.words("void main() { int x; x = 1+(2+(3+(4+(5+(6+(7+(8+(9+x)))))))); }")
+        self.assertIn("lod [0] ... 2 3 4 5 6 7 8 9", steps)
+        self.assertIn("ldc [0] 1 2 3 4 5 6 7 8", steps)
+
+    def test_optimized_code(self):
+        source = "void main() { write(2 * 3); }"
+        self.assertEqual(self.words(source), ["bgn []", "call []", "proc []", "ldc []", "ldc [] 2", "mult [] 2 3", "write [] 6", "ret []", "end []"])
+        self.assertEqual(self.words(source, "-O"), ["bgn []", "call []", "proc []", "ldc []", "write [] 6", "ret []", "end []"])
+
+    def test_errors_come_last(self):
+        status, out, err = self.trace("void main() { write(1);\n write(read()); }", stdin="x")
+        self.assertEqual((status, out), (3, "1\n"))
+        self.assertRegex(err, r"2:8             read                      \[\]\n.*t\.mc:2:8: runtime error: the input is not a number\n")
+
+    def test_output_appears_between_the_steps(self):
+        done = subprocess.run([MINIC, "--trace", "-"], input=b"void main() { write(7); write(8); }", stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, timeout=60)  # fmt: skip
+        lines = [line.split() for line in done.stdout.decode().splitlines()]
+        self.assertEqual([line[1] if len(line) > 1 else line[0] for line in lines][4:8], ["write", "7", "ldc", "write"])
 
 
 class Listing(TestCase):

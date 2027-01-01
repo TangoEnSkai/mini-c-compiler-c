@@ -26,6 +26,7 @@ typedef struct {
     int base; /* where the variables of the current call start */
     Call *calls;
     int call_count, call_capacity;
+    int *labels;     /* of the instructions, for the trace */
     char error[100]; /* message, or empty */
 } Machine;
 
@@ -121,6 +122,43 @@ static void print_calls(const Machine *m, const Program *program, const RunOptio
     }
 }
 
+/* Returns how many of the words that belong to the current call are variables. The
+ * others are temporary values. */
+static int count_variables(const Machine *m, const Program *program, const Instruction *next)
+{
+    /* The call exists already before proc, but the words are still those of the caller. */
+    int count = m->call_count - (next->op == OP_PROC);
+    if (count == 0)
+        return next->op == OP_BGN ? 0 : program->code[0].a; /* global variables */
+    const Instruction *call = &program->code[m->calls[count - 1].return_to - 1];
+    const Instruction *proc = &program->code[program->functions[call->a].entry];
+    return proc->a + proc->b;
+}
+
+/* Prints an instruction, and the words of the current call: [variables] temporary
+ * values. Of many words, it prints the first variables and the last values. */
+static void print_step(const Machine *m, const Program *program, int i, FILE *out)
+{
+    enum { MAX_SHOWN = 8, STACK_COLUMN = 42 };
+    const Instruction *instruction = &program->code[i];
+    int width = fprintf(out, "%d:%d", instruction->pos.line, instruction->pos.column);
+    width += fprintf(out, "%*s", width < 8 ? 8 - width : 1, "");
+    width += print_instruction(out, program, i, m->labels);
+    fprintf(out, "%*s[", width < STACK_COLUMN ? STACK_COLUMN - width : 1, "");
+
+    const int32_t *words = m->memory + m->base;
+    int variables = count_variables(m, program, instruction), count = m->top - m->base;
+    for (int k = 0; k < variables && k < MAX_SHOWN; k++)
+        fprintf(out, k ? " %d" : "%d", (int)words[k]);
+    fputs(variables > MAX_SHOWN ? " ...]" : "]", out);
+    int first = count - variables > MAX_SHOWN ? count - MAX_SHOWN : variables;
+    if (first > variables)
+        fputs(" ...", out);
+    for (int k = first; k < count; k++)
+        fprintf(out, " %d", (int)words[k]);
+    fputc('\n', out);
+}
+
 /* Counts a jump, if there is a limit. Every endless loop or recursion contains a
  * call or a jump backwards. Returns false at the limit. */
 static bool may_jump(const RunOptions *options, int64_t *jumps, int from, int to)
@@ -135,6 +173,8 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
     for (;;) {
         const Instruction *i = &program->code[next++];
         int32_t x, y;
+        if (m->labels)
+            print_step(m, program, next - 1, options->trace);
         switch (i->op) {
         case OP_BGN:
             reserve(m, i->a);
@@ -226,6 +266,8 @@ static RunResult execute(Machine *m, const Program *program, const RunOptions *o
             break;
         case OP_WRITE:
             fprintf(options->out, "%d\n", (int)pop(m));
+            if (options->trace)
+                fflush(options->out); /* so that the number appears between the right steps */
             if (ferror(options->out)) /* nobody would see what else the program does */
                 return RUN_NO_OUTPUT;
             break;
@@ -251,8 +293,11 @@ RunResult run_program(const Program *program, const RunOptions *options)
 {
     Machine m = {0};
     m.memory = xrealloc(NULL, MEMORY_WORDS * sizeof *m.memory);
+    if (options->trace)
+        m.labels = number_labels(program);
     RunResult result = execute(&m, program, options);
     free(m.memory);
     free(m.calls);
+    free(m.labels);
     return result;
 }

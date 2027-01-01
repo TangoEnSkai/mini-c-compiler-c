@@ -128,7 +128,7 @@ flowchart TD
 | Semantic analysis | [sema.c](src/sema.c) | Finds the declaration of every name and checks types, calls and assignments | |
 | Code generator | [codegen.c](src/codegen.c) | Translates the tree to U-code | `ucode` |
 | Optimizer | [optimize.c](src/optimize.c) | With the option `-O`, makes the U-code [shorter](docs/optimizer.md) | `ucode` with `-O` |
-| Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack | |
+| Virtual machine | [vm.c](src/vm.c) | Runs U-code and checks array indexes, divisors and the size of the stack | none, but [`--trace`](docs/ucode.md#step-by-step) |
 
 `--emit` prints what a stage produces. Take this line:
 
@@ -164,7 +164,7 @@ main:
         ret
 ```
 
-`--emit=rules` prints the grammar rules in the order in which the parser reduces them. The [U-code reference](docs/ucode.md) explains the instructions.
+`--emit=rules` prints the grammar rules in the order in which the parser reduces them. `--trace` runs the program and prints every instruction with the values on the stack. The [U-code reference](docs/ucode.md) explains the instructions.
 
 The parser contains no knowledge about Mini-C. Its table is generated from [grammar/minic.gr](grammar/minic.gr) by [tools/gentable.py](tools/gentable.py). After a change of the grammar, run `make grammar`.
 

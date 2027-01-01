@@ -13,7 +13,7 @@ The [README](../README.md) shows how to build and use the compiler, and how its 
 Often needed:
 
 - Language: [statements](language.md#statements), [expressions](language.md#expressions), [warnings](language.md#warnings), [differences from C](language.md#differences-from-c), [limits](language.md#limits)
-- U-code: [the machine](ucode.md#the-machine), [instructions](ucode.md#instructions), [examples](ucode.md#examples)
+- U-code: [the machine](ucode.md#the-machine), [instructions](ucode.md#instructions), [examples](ucode.md#examples), [step by step](ucode.md#step-by-step)
 
 ## Design decisions
 

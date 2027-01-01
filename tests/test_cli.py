@@ -16,7 +16,8 @@ class CommandLine(TestCase):
         self.assertTrue(out.startswith("usage: minic"))
 
     def test_invalid_usage(self):
-        for args in ([], ["--emit=x", SAMPLE], ["-x", SAMPLE], [SAMPLE, SAMPLE], [SAMPLE, "-o"], ["--emit=ast"]):
+        for args in ([], ["--emit=x", SAMPLE], ["-x", SAMPLE], [SAMPLE, SAMPLE], [SAMPLE, "-o"], ["--emit=ast"],
+                     ["--trace", "--emit=ucode", SAMPLE]):  # fmt: skip
             with self.subTest(args):
                 status, out, err = minic(*args)
                 self.assertEqual((status, out), (2, ""))

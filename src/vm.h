@@ -17,6 +17,7 @@ typedef enum {
 typedef struct {
     FILE *in, *out;    /* for read and write */
     FILE *errors;      /* for runtime errors */
+    FILE *trace;       /* to print every instruction before it runs, or NULL */
     Source source;     /* for runtime errors */
     int64_t max_jumps; /* number of backward jumps and calls to stop after, or 0 for no limit */
 } RunOptions;
