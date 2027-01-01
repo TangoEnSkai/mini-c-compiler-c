@@ -24,6 +24,8 @@ class Scanner(TestCase):
             self.texts("main(){i=a1+23;x[0]++;}"),
             "main ( ) { i = a1 + 23 ; x [ 0 ] ++ ; }".split(),
         )
+        # A slash must not be taken for the start of a comment because of its neighbours.
+        self.assertEqual(self.texts("a/2/b*c/ /d"), "a / 2 / b * c / / d".split())
 
     def test_longest_match(self):
         self.assertEqual(self.texts("a+++b---c<==d"), "a ++ + b -- - c <= = d".split())

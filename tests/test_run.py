@@ -188,7 +188,7 @@ class Run(TestCase):
         self.assert_runtime_error(read, "2:3: runtime error: no input left to read", " \n", "1\n")
         self.assert_runtime_error(read, "2:3: runtime error: the input is not a number", "x", "1\n")
         self.assert_runtime_error(read, "2:3: runtime error: the input is not a number", "-", "1\n")
-        for number in ("2147483648", "-2147483649", "9" * 50):
+        for number in ("2147483648", "21474836470", "-2147483649", "-21474836480", "9" * 50):
             self.assert_runtime_error(read, "2:3: runtime error: the number in the input is too large", number, "1\n")
 
     def test_division_by_zero(self):
