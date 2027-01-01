@@ -195,8 +195,14 @@ static Outcome run_code(const Program *program, const Source *source)
     FILE *out = open_memstream(&outcome.output, &length);
     FILE *errors = open_memstream(&outcome.errors, &errors_length);
     check(in && out && errors, "cannot open a file");
-    outcome.result = run_program(
-        program, &(RunOptions){.in = in, .out = out, .errors = errors, .source = *source, .max_jumps = MAX_JUMPS});
+    /* Tracing is slow, so only some programs are. Which ones depends on nothing else, as above. */
+    FILE *trace = program->count % 16 == 0 ? null_output : NULL;
+    outcome.result = run_program(program, &(RunOptions){.in = in,
+                                                        .out = out,
+                                                        .errors = errors,
+                                                        .trace = trace,
+                                                        .source = *source,
+                                                        .max_jumps = MAX_JUMPS});
     fclose(in);
     fclose(out);
     fclose(errors);

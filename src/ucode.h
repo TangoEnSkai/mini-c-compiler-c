@@ -57,6 +57,13 @@ typedef struct {
     int function_count;
 } Program;
 
+/* Returns an array with a label number for every instruction that is jumped to,
+ * and 0 for all others. Labels are numbered from 1 in the order of the code. */
+int *number_labels(const Program *program);
+
+/* Prints instruction i without a line break, and returns the number of characters. */
+int print_instruction(FILE *out, const Program *program, int i, const int *labels);
+
 void print_program(FILE *out, const Program *program);
 
 void program_free(Program *program);

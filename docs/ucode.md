@@ -1,6 +1,6 @@
 # U-code
 
-U-code is the output of the compiler: the instructions of a stack machine. `minic --emit=ucode` prints it, and the [virtual machine](../src/vm.c) runs it. With `-O`, the [optimizer](optimizer.md) makes it shorter first.
+U-code is the output of the compiler: the instructions of a stack machine. `minic --emit=ucode` prints it, and the [virtual machine](../src/vm.c) runs it. With `-O`, the [optimizer](optimizer.md) makes it shorter first. `minic --trace` shows the machine [step by step](#step-by-step).
 
 The name and most instructions come from the U-code that textbooks use for teaching compilers. [Decision 3](decisions/0003-ucode-instructions.md) explains the differences.
 
@@ -124,3 +124,31 @@ main:
         call  f
         ret
 ```
+
+## Step by step
+
+With `--trace`, the machine runs a program and prints every instruction to the standard error. On the left is the position in the source. On the right are the words of the current call *before* the instruction: the variables in brackets, followed by the temporary values.
+
+```console
+$ echo 'int twice(int n) { return n * 2; } void main() { write(twice(4) + 1); }' | ./minic --trace -
+1:41            bgn   0                   []
+1:41            call  main                []
+1:41            proc  0 0                 []
+1:62            ldc   4                   []
+1:56            call  twice               [] 4
+1:5             proc  1 0                 [] 4
+1:27            lod   2 0         ; n     [4]
+1:31            ldc   2                   [4] 4
+1:29            mult                      [4] 4 2
+1:20            retv                      [4] 8
+1:67            ldc   1                   [] 8
+1:65            add                       [] 8 1
+1:50            write                     [] 9
+9
+1:41            ret                       []
+1:41            end                       []
+```
+
+The argument 4 is a temporary value of `main` until `proc` turns it into the parameter `n` of `twice`. After `retv`, the result 8 is on top of the stack of `main`.
+
+Of more than eight variables or temporary values, `...` replaces the rest. A long program prints many lines; `2>&1 | less` helps to look at them.
